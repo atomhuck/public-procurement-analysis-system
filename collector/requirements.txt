@@ -1,0 +1,5 @@
+playwright==1.55.0
+beautifulsoup4==4.13.5
+lxml==6.0.2
+psycopg[binary]==3.2.10
+pytest==8.4.2

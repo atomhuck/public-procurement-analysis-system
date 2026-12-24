@@ -1,0 +1,52 @@
+name: procurement
+services:
+  db:
+    image: postgres:17.11-bookworm
+    environment:
+      POSTGRES_DB: procurement
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure .env}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:?Configure .env}
+      READER_PASSWORD: ${READER_PASSWORD:?Configure .env}
+      WRITER_PASSWORD: ${WRITER_PASSWORD:?Configure .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "procurement", "-h", "127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+  app:
+    build: ./backend
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      READER_PASSWORD: ${READER_PASSWORD}
+      OWNER_PASSWORD: ${OWNER_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 4s
+      timeout: 3s
+      retries: 30
+  collector:
+    profiles: [import]
+    build: ./collector
+    shm_size: 512mb
+    init: true
+    environment:
+      PGHOST: db
+      PGUSER: eis_writer
+      PGDATABASE: procurement
+      PGPASSWORD: ${WRITER_PASSWORD}
+      SNAPSHOTS: /snapshots
+    volumes:
+      - ./data/import:/imports:ro
+      - ./data/snapshots:/snapshots
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  pgdata:

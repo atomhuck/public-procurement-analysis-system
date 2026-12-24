@@ -1,0 +1,13 @@
+FROM maven:3.9.9-eclipse-temurin-21 AS deps
+WORKDIR /work
+COPY pom.xml .
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q test-compile
+FROM deps AS build
+COPY . .
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
+
+FROM eclipse-temurin:21-jre-alpine
+RUN apk add --no-cache curl
+COPY --from=build /work/target/procurement.jar /app.jar
+USER 10001
+ENTRYPOINT ["java","-jar","/app.jar"]
