@@ -1,0 +1,133 @@
+"""Публичные формы ЕИС. Разрешены только целевые страницы реестра."""
+from contextlib import contextmanager
+from pathlib import Path
+import subprocess
+import re
+from datetime import datetime
+from urllib.parse import urlsplit, urljoin, urlencode, parse_qs
+
+from bs4 import BeautifulSoup
+from playwright.sync_api import sync_playwright, Error
+from .pacing import reserve, fetch, Blocked
+
+BASE = "https://zakupki.gov.ru/epz/orderplan/"
+REGISTRY = BASE + "search/results.html"
+
+
+def checked(url: str) -> str:
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or parsed.netloc != "zakupki.gov.ru" or not parsed.path.startswith("/epz/orderplan/"):
+        raise ValueError("Ссылка вне реестра ЕИС")
+    return url
+
+
+@contextmanager
+def browser():
+    """Импортируем только явно предоставленный администратором открытый CA."""
+    root = Path("/imports/eis-root.cer")
+    if root.is_file():
+        store = Path.home() / ".pki/nssdb"
+        store.mkdir(parents=True, exist_ok=True)
+        args = ["certutil", "-d", "sql:" + str(store)]
+        if not (store / "cert9.db").exists():
+            subprocess.run(args + ["-N", "--empty-password"], check=True)
+        subprocess.run(args + ["-A", "-t", "C,,", "-n", "EIS", "-i", str(root)], check=True)
+    with sync_playwright() as pw:
+        client = pw.chromium.launch()
+        try:
+            yield client.new_page(locale="ru-RU")
+        finally:
+            client.close()
+
+
+def page_html(page, db, run: int, url: str, purpose: str) -> str:
+    checked(url)
+
+    def visit():
+        try:
+            response = page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            if not response:
+                raise ValueError("Нет документа")
+            if response.status != 200:
+                retry = response.headers.get("retry-after", "")
+                return response.status, "", int(retry) if retry.isdigit() else 0
+            if "Проверка браузера" in page.title():
+                try:
+                    page.wait_for_function("!document.title.includes('Проверка браузера')", timeout=30000)
+                    page.wait_for_load_state("domcontentloaded")
+                except Error:
+                    raise Blocked("Штатная проверка не завершилась") from None
+            checked(page.url)
+            if page.locator("iframe[src*='captcha'],input[name='captcha']").count():
+                raise Blocked("Требуется ручная проверка")
+            return 200, page.content(), 0
+        except Error as ex:
+            if "CERT_" in str(ex):
+                raise Blocked("Не подтверждён TLS-сертификат ЕИС") from None
+            raise TimeoutError("Не удалось открыть ЕИС") from None
+
+    return fetch(lambda: reserve(db, run, purpose), visit)
+
+
+def search_url(year=None, page=1, number=""):
+    params = dict(fz44="on", structured="true", customerPlace="61000000000",
+                  pageNumber=page, recordsPerPage="_10", searchString=number)
+    if year:
+        params.update(actualPeriodRangeYearFrom=year, actualPeriodRangeYearTo=year)
+    return REGISTRY + "?" + urlencode(params)
+
+
+
+
+
+def extract_cards(html: str) -> list[dict]:
+    """Связываем номер и версию с печатной ссылкой из той же строки реестра."""
+    soup = BeautifulSoup(html, "lxml")
+    cards = []
+    for row in soup.select(".search-registry-entry-block"):
+        text = " ".join(row.text.split())
+        if "44-ФЗ" not in text or "Размещено" not in text:
+            continue
+        sign = row.select_one('a[href*="signview/listModal"]')
+        form = row.select_one('a[href*="printForm/view.html"]')
+        card = row.select_one('a[href*="pg2020/general-info.html"]')
+        org = row.select_one('a[href*="organizationCode="]')
+        year = re.search(r"Финансовый год планирования (\d{4})", text)
+        if not all((sign, form, card, org, year)):
+            continue
+        meta = parse_qs(urlsplit(sign["href"]).query)
+        number = meta.get("planNumber", [""])[0]
+        if not re.fullmatch(r"\d{18}", number) or number not in card["href"]:
+            continue
+        date = re.search(r"(?:Обновлено|Размещено) (\d\d\.\d\d\.\d{4}) Вложения", text)
+        version = int(meta["version"][0])
+        cards.append(dict(number=number, version=version, region="61",
+                          customer=" ".join(org.text.split()), year=int(year[1]),
+                          org=parse_qs(urlsplit(org["href"]).query)["organizationCode"][0],
+                          published=datetime.strptime(date[1], "%d.%m.%Y").date().isoformat() if date else None,
+                          card=checked(urljoin(BASE, card["href"])) + f"&version={version}",
+                          url=checked(urljoin(BASE, form["href"]))))
+    if not cards and "По вашему запросу ничего не найдено" not in soup.text:
+        raise ValueError("Вместо ожидаемой выдачи ЕИС получена неизвестная страница")
+    return cards
+
+
+def discover(page, db, run, args):
+    if args.mode == "plan":
+        rows = extract_cards(page_html(page, db, run, search_url(number=args.number), "План"))
+        return [r for r in rows if r["number"] == args.number]
+    found = {}
+    seen = set()
+    for i in range(args.max_pages):
+        year = args.years[i % len(args.years)]
+        url = search_url(year, 1 + i // len(args.years))
+        rows = extract_cards(page_html(page, db, run, url, "Реестр"))
+        signature = tuple(r["number"] for r in rows)
+        if not rows or signature in seen:
+            break
+        seen.add(signature)
+        for row in rows:
+            if row["year"] == year:
+                found[row["number"]] = row
+    priority = re.compile("администрац|строительств|архитектур|коммунальн|жкх|благоустрой", re.I)
+    return sorted(found.values(), key=lambda c: not priority.search(c["customer"]))[:args.max_plans]
