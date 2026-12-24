@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://db:5432/procurement}
+    username: eis_reader
+    password: ${READER_PASSWORD}
+  flyway:
+    user: eis_owner
+    password: ${OWNER_PASSWORD}
+    url: ${spring.datasource.url}
+  thymeleaf:
+    cache: true
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
