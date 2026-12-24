@@ -63,7 +63,7 @@ def page_html(page, db, run: int, url: str, purpose: str) -> str:
                 return response.status, "", delay
             if "Проверка браузера" in page.title():
                 try:
-                    page.wait_for_function("!document.title.includes('Проверка браузера')", timeout=30000)
+                    page.wait_for_function("!document.title.includes('Проверка браузера')", timeout=90000)
                     page.wait_for_load_state("domcontentloaded")
                 except Error:
                     raise Blocked("Штатная проверка не завершилась") from None
@@ -81,7 +81,7 @@ def page_html(page, db, run: int, url: str, purpose: str) -> str:
 
 def search_url(year=None, page=1, number=""):
     params = dict(fz44="on", structured="true", customerPlace="61000000000",
-                  pageNumber=page, recordsPerPage="_10", searchString=number)
+                  pageNumber=page, recordsPerPage="_50", searchString=number)
     if year:
         params.update(actualPeriodRangeYearFrom=year, actualPeriodRangeYearTo=year)
     return REGISTRY + "?" + urlencode(params)
@@ -123,18 +123,48 @@ def discover(page, db, run, args):
     if args.mode == "plan":
         rows = extract_cards(page_html(page, db, run, search_url(number=args.number), "План"))
         return [r for r in rows if r["number"] == args.number]
-    found = {}
-    seen = set()
-    for i in range(args.max_pages):
-        year = args.years[i % len(args.years)]
-        url = search_url(year, 1 + i // len(args.years))
-        rows = extract_cards(page_html(page, db, run, url, "Реестр"))
-        signature = tuple(r["number"] for r in rows)
-        if not rows or signature in seen:
-            break
-        seen.add(signature)
-        for row in rows:
-            if row["year"] == year:
-                found[row["number"]] = row
+    # У каждого года своя пагинация. Обрабатываем годы по очереди, чтобы
+    # ограниченный запуск по-прежнему мог охватить несколько лет.
+    pending = [(y, 1) for y in dict.fromkeys(args.years)]
+    found, seen, totals = {}, set(), {}
+    warnings = set()
+    pages = 0
+    while pending and (args.max_pages is None or pages < args.max_pages):
+        year, index = pending.pop(0)
+        html = page_html(page, db, run, search_url(year, index), f"Реестр {year} · {index}")
+        rows = extract_cards(html)
+        soup = BeautifulSoup(html, "lxml")
+        total = soup.select_one(".search-results__total")
+        if total and "более" not in total.text.lower():
+            match = re.search(r"\d+", "".join(total.text.split()))
+            if match:
+                totals[year] = int(match[0])
+        signature = (year, tuple(sorted(r["number"] for r in rows)))
+        pages += 1
+        if signature in seen:
+            warnings.add(f"Повтор страницы за {year} год")
+        else:
+            seen.add(signature)
+            if len(rows) < len(soup.select(".search-registry-entry-block")):
+                warnings.add(f"Не все карточки распознаны за {year} год")
+            for row in rows:
+                if row["year"] != year:
+                    warnings.add("Год карточки не совпал с фильтром")
+                    continue
+                prev = found.get(row["number"])
+                if not prev or prev["version"] < row["version"]:
+                    found[row["number"]] = row
+            if rows and soup.select_one(f'a[data-pagenumber="{index + 1}"]'):
+                pending.append((year, index + 1))
+            elif year in totals and sum(r["year"] == year for r in found.values()) != totals[year]:
+                warnings.add(f"Число планов за {year} отличается от счётчика ЕИС")
+        if db is not None:
+            db.execute("update import_run set pages=%s,found=%s where id=%s", (pages,len(found),run))
+        print(f"Год {year}, страница {index}, найдено уникальных планов: {len(found)}", flush=True)
+
     priority = re.compile("администрац|строительств|архитектур|коммунальн|жкх|благоустрой", re.I)
-    return sorted(found.values(), key=lambda c: not priority.search(c["customer"]))[:args.max_plans]
+    cards = sorted(found.values(), key=lambda c: not priority.search(c["customer"]))[:args.max_plans]
+    if db is not None:
+        db.execute("update import_run set expected=%s,discovery_warning=%s where id=%s",
+                   (len(cards), "; ".join(sorted(warnings)) or None, run))
+    return cards

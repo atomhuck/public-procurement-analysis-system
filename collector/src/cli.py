@@ -21,10 +21,12 @@ def arguments():
     search = modes.add_parser("discover")
     search.add_argument("--region", choices=["61"], default="61")
     search.add_argument("--years", type=int, nargs="+", default=[2027, 2026])
-    search.add_argument("--max-pages", type=int, choices=[1, 2], default=2)
-    search.add_argument("--max-plans", type=int, choices=range(1, 6), default=5)
+    search.add_argument("--max-pages", type=int, default=None)
+    search.add_argument("--max-plans", type=int, default=None)
     modes.add_parser("file").add_argument("--manifest", type=Path, required=True)
     args = parser.parse_args()
+    if args.mode == "discover" and any(n is not None and n < 1 for n in (args.max_pages, args.max_plans)):
+        parser.error("Ограничение должно быть положительным")
     if args.mode == "plan" and not re.fullmatch(r"[0-9]{18}", args.number):
         parser.error("Номер плана должен содержать 18 цифр")
     return args
@@ -61,6 +63,7 @@ def online(db, run, args):
         if not cards:
             return "Планы не найдены"
         for m in cards:
+            db.execute("update import_run set current_plan=%s where id=%s", (m["number"],run))
             print(m["number"], "версия", m["version"], flush=True)
             row = db.execute("""select current_version from plan where number=%s""",
                              (m["number"],)).fetchone()
@@ -85,9 +88,12 @@ def execute(db, args):
         return 2
     db.execute("""update import_run set status='error', finished=now(), note='Прервано до завершения'
                   where status='running' and mode<>'probe'""")
-    limit = {"plan": 2, "file": 0}.get(args.mode, getattr(args, "max_pages", 0) + getattr(args, "max_plans", 0))
-    run = db.execute("insert into import_run(mode,request_limit) values (%s,%s) returning id",
-                     (args.mode, limit)).fetchone()[0]
+    limit = {"plan": 2, "file": 0}.get(args.mode)
+    if args.mode == "discover" and args.max_pages and args.max_plans:
+        limit = args.max_pages + args.max_plans
+    years = ", ".join(map(str, getattr(args, "years", []))) or None
+    run = db.execute("insert into import_run(mode,request_limit,years) values (%s,%s,%s) returning id",
+                     (args.mode, limit, years)).fetchone()[0]
     note, status = None, "ok"
     try:
         if args.mode == "file":
@@ -102,9 +108,10 @@ def execute(db, args):
         note, status = "Сбой импорта: " + type(err).__name__, "error"
     rows = db.execute("""select outcome,count(*),sum(ordinary+special+unknown+cancelled)
                          from import_item where run_id=%s group by outcome""", (run,)).fetchall()
-    if status == "ok" and any(k in ("quarantine", "error") for k, _, _ in rows):
+    warning, = db.execute("select discovery_warning from import_run where id=%s", (run,)).fetchone()
+    if status == "ok" and (warning or any(k in ("quarantine", "error") for k, _, _ in rows)):
         status = "partial"
-    seconds, = db.execute("""update import_run set status=%s,finished=now(),note=%s where id=%s
+    seconds, = db.execute("""update import_run set status=%s,finished=now(),current_plan=null,note=%s where id=%s
                              returning extract(epoch from finished-started)""", (status, note, run)).fetchone()
     print(f"Запуск {run} · {status} · {seconds:.1f} с", note or "")
     for outcome, count, total in rows:
