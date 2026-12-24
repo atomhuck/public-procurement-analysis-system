@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Планируемые закупки · Ростовская область</title>
+  <link rel="stylesheet" href="/catalog.css">
+</head>
+<body>
+<header><nav><a href="/" class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#35deac"/><path d="M7 23V13h4v10zm7 0V6h4v17zm7 0V10h4v13z" fill="#102f39"/></svg>Анализ закупок</a>
+<span>44-ФЗ　 /　 Ростовская область</span></nav></header>
+<main>
+<div class="between"><h1>Планируемые закупки</h1></div>
+<p class="subtitle">Планы-графики заказчиков Ростовской области. Стадия извещения не проверялась.</p>
+<form action="/" method="get" id="search" class="panel">
+  <div class="top">
+    <label>Предмет закупки<input name="q" th:value="${filters['q']}" placeholder="Например, схема водоснабжения"></label>
+    <label>Направление<select name="profile">
+      <option value="">Все обычные позиции</option>
+      <option th:each="pr : ${profiles}" th:value="${pr.id}" th:text="${pr.name}" th:selected="${pr.id == filters['profile']}"></option>
+    </select></label>
+    <label>Год позиции<input name="year" type="number" placeholder="Все годы" th:value="${filters['year']}"></label>
+    <button>Найти</button><a href="/">Сбросить</a>
+  </div>
+  <div class="more">
+    <label>Заказчик<input name="customer" placeholder="Название" th:value="${filters['customer']}"></label>
+    <label>ИНН<input name="inn" inputmode="numeric" placeholder="10 или 12 цифр" th:value="${filters['inn']}"></label>
+    <label>ОКПД2<input name="okpdPrefix" placeholder="Код или начало" th:value="${filters['okpdPrefix']}"></label>
+    <label>Сумма от, ₽<input name="minAmount" inputmode="decimal" placeholder="0" th:value="${filters['minAmount']}"></label>
+    <label>Сумма до, ₽<input name="maxAmount" inputmode="decimal" placeholder="Без лимита" th:value="${filters['maxAmount']}"></label>
+    <label>Сортировка<select name="sort">
+      <option value="dateDesc">Сначала новые</option>
+      <option value="dateAsc" th:selected="${filters['sort']=='dateAsc'}">Сначала старые</option>
+      <option value="amountDesc" th:selected="${filters['sort']=='amountDesc'}">Сначала дорогие</option>
+      <option value="amountAsc" th:selected="${filters['sort']=='amountAsc'}">Сначала дешёвые</option>
+    </select></label>
+  </div>
+</form>
+<p th:if="${error}" class="notice" role="alert" th:text="${error}"></p>
+<th:block th:if="${result != null}">
+<section class="panel table">
+  <div class="scroll"><table>
+  <thead><tr><th>Объект закупки</th><th>Заказчик / ИНН</th><th>ОКПД2</th><th>Год</th><th class="amount">Финансирование</th><th>Редакция</th></tr></thead>
+  <tbody>
+  <tr th:each="row : ${result.rows}">
+    <td><details><summary th:text="${row.title}"></summary>
+      <div class="details">ИКЗ <span th:text="${row.ikz}"></span><br>
+      План <span th:text="${row.plan_number}"></span> · версия <span th:text="${row.version}"></span>
+      <br>№ <span th:text="${row.number}"></span> · <span th:text="${row.cancelled == null ? 'Статус неизвестен' : 'Без отметки об отмене'}"></span>
+      <br>Платежи, ₽ <span th:text="${row.payments}"></span>
+      <br><a th:href="${row.card_url}" target="_blank" rel="noopener">Карточка плана ↗</a></div>
+    </details><small class="reason" th:if="${!row.reasons.isEmpty()}" th:text="${row.reasons}"></small></td>
+    <td><div class="org" th:text="${row.customer_name}"></div><small th:text="${row.inn ?: 'ИНН неизвестен'}"></small></td>
+    <td th:text="${row.codes ?: '—'}"></td>
+    <td th:text="${row.planned_year ?: '—'}"></td>
+    <td class="amount" th:text="${row.amount == null ? '—' : #numbers.formatDecimal(row.amount,1,'WHITESPACE',2,'COMMA')+' ₽'}"></td>
+    <td><span th:text="${row.published == null ? '—' : #dates.format(row.published,'dd.MM.yyyy')}"></span><br>
+    <a target="_blank" rel="noopener" th:href="${row.print_url}">ЕИС ↗</a></td>
+  </tr>
+  </tbody></table></div>
+  <p class="empty" th:if="${result.rows.isEmpty()}">Нет позиций для показа. <a href="/">Сбросить фильтры</a></p>
+  <div class="pages"><button form="search" name="page" th:if="${page>1}" th:value="${page-1}">← Назад</button>
+    <span th:text="|Страница ${page}|"></span>
+    <button form="search" name="page" th:if="${result.next}" th:value="${page+1}">Далее →</button></div>
+</section>
+</th:block>
+<footer>Источник — публичная ЕИС. Финансирование указано за весь период. Позиции могут измениться или быть отменены. Особые закупки, отмены и неопределённые типы исключены.</footer>
+</main></body></html>
