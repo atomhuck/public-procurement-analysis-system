@@ -3,7 +3,8 @@ from contextlib import contextmanager
 from pathlib import Path
 import subprocess
 import re
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit, urljoin, urlencode, parse_qs
 
 from bs4 import BeautifulSoup
@@ -50,7 +51,16 @@ def page_html(page, db, run: int, url: str, purpose: str) -> str:
                 raise ValueError("Нет документа")
             if response.status != 200:
                 retry = response.headers.get("retry-after", "")
-                return response.status, "", int(retry) if retry.isdigit() else 0
+                delay = int(retry) if retry.isdigit() else 0
+                if retry and not delay:
+                    try:
+                        delay = max(0, int((parsedate_to_datetime(retry) - datetime.now(timezone.utc)).total_seconds()) + 1)
+                    except (TypeError, ValueError):
+                        pass
+                if delay:
+                    db.execute("""update source_state set next_allowed=greatest(next_allowed,
+                                  clock_timestamp() + %s * interval '1 second') where name='eis'""", (delay,))
+                return response.status, "", delay
             if "Проверка браузера" in page.title():
                 try:
                     page.wait_for_function("!document.title.includes('Проверка браузера')", timeout=30000)
@@ -75,9 +85,6 @@ def search_url(year=None, page=1, number=""):
     if year:
         params.update(actualPeriodRangeYearFrom=year, actualPeriodRangeYearTo=year)
     return REGISTRY + "?" + urlencode(params)
-
-
-
 
 
 def extract_cards(html: str) -> list[dict]:

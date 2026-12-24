@@ -64,7 +64,7 @@ def online(db, run, args):
             print(m["number"], "версия", m["version"], flush=True)
             row = db.execute("""select current_version from plan where number=%s""",
                              (m["number"],)).fetchone()
-            if row and row[0] >= m["version"]:
+            if row and row[0] is not None and row[0] >= m["version"]:
                 record(db, run, m, "skipped", "Редакция уже загружена")
                 continue
             if row:
@@ -83,6 +83,8 @@ def execute(db, args):
     if not db.execute("select pg_try_advisory_lock(610044)").fetchone()[0]:
         print("Другой импорт ещё выполняется")
         return 2
+    db.execute("""update import_run set status='error', finished=now(), note='Прервано до завершения'
+                  where status='running' and mode<>'probe'""")
     limit = {"plan": 2, "file": 0}.get(args.mode, getattr(args, "max_pages", 0) + getattr(args, "max_plans", 0))
     run = db.execute("insert into import_run(mode,request_limit) values (%s,%s) returning id",
                      (args.mode, limit)).fetchone()[0]
@@ -116,4 +118,5 @@ if __name__ == "__main__":
         with psycopg.connect(autocommit=True) as conn:
             sys.exit(execute(conn, options))
     except psycopg.Error as error:
-        sys.exit("Проверьте подключение и схему PostgreSQL: " + type(error).__name__)
+        print("Проверьте подключение и схему PostgreSQL:", type(error).__name__, file=sys.stderr)
+        sys.exit(2)

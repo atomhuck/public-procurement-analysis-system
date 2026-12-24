@@ -48,9 +48,9 @@ def parse(html: str, year: int, meta: dict | None = None) -> tuple[list, list]:
         if v[0].startswith("Всего для осуществления закупок"):
             totals = [money(x) for x in v[1:6]]
             continue
-        if len(v) < 2 or not re.fullmatch(r"\d{4,}", v[0]):
+        if len(v) < 2 or not (re.fullmatch(r"\d{4,}", v[0]) or re.fullmatch(r"\d{36}", v[1])):
             continue
-        if len(v) < 11 or not re.fullmatch(r"\d{36}", v[1]) or v[1] in seen:
+        if len(v) < 11 or not v[0] or not re.fullmatch(r"\d{36}", v[1]) or v[1] in seen:
             raise ValueError("Повтор ИКЗ или неполная строка")
         seen.add(v[1])
         codes = {}

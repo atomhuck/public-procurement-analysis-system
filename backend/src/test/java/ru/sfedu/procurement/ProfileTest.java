@@ -17,6 +17,7 @@ class ProfileTest extends SchemaTest {
             assertFalse(matches(rule, noise[i]));
         }
         assertTrue(matches(rules.all().get(3), "ПО водоканала"));
+        assertTrue(matches(rules.all().get(3), "Сопровождение геопортала ИСОГД"));
     }
 
     private boolean matches(ProfileRules.Rule rule, String title) {
