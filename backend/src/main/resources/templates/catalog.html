@@ -12,6 +12,7 @@
 <main>
 <div class="between"><h1>Планируемые закупки</h1><a class="journal" href="/imports">Журнал загрузок →</a></div>
 <p class="subtitle">Планы-графики заказчиков Ростовской области. Стадия извещения не проверялась.</p>
+<div th:insert="~{progress :: panel(null)}"></div>
 <form action="/" method="get" id="search" class="panel">
   <div class="top">
     <label>Предмет закупки<input name="q" th:value="${filters['q']}" placeholder="Например, схема водоснабжения"></label>
