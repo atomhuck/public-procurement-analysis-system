@@ -10,7 +10,7 @@
 <header><nav><a href="/" class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#35deac"/><path d="M7 23V13h4v10zm7 0V6h4v17zm7 0V10h4v13z" fill="#102f39"/></svg>Анализ закупок</a>
 <span>44-ФЗ　 /　 Ростовская область</span></nav></header>
 <main>
-<div class="between"><h1>Планируемые закупки</h1></div>
+<div class="between"><h1>Планируемые закупки</h1><a class="journal" href="/imports">Журнал загрузок →</a></div>
 <p class="subtitle">Планы-графики заказчиков Ростовской области. Стадия извещения не проверялась.</p>
 <form action="/" method="get" id="search" class="panel">
   <div class="top">
@@ -38,6 +38,28 @@
 </form>
 <p th:if="${error}" class="notice" role="alert" th:text="${error}"></p>
 <th:block th:if="${result != null}">
+<div class="meta">
+  <span th:text="|Проверено планов · ${result.coverage.plans}|"></span>
+  <a href="/imports" th:if="${result.coverage.last_run}" th:text="${result.coverage.last_run}"></a>
+  <span th:if="${result.coverage.loaded}" th:text="|Данные на ${result.coverage.loaded} МСК|"></span>
+  <span th:if="${result.coverage.outdated > 0}" th:text="|Устарело планов · ${result.coverage.outdated}|"></span>
+</div>
+<section class="metrics panel" aria-label="Сводка по отбору">
+  <div><small>Позиции</small><strong th:text="${result.summary.positions}"></strong></div>
+  <div><small>Заказчики</small><strong th:text="${result.summary.customers}"></strong></div>
+  <div><small>Финансирование за весь период</small>
+    <strong th:text="${#numbers.formatDecimal(result.summary.total,1,'WHITESPACE',2,'COMMA')+' ₽'}"></strong>
+    <small th:if="${result.summary.missing > 0}" th:text="|Без суммы · ${result.summary.missing}|"></small>
+  </div>
+  <div><small>Позиции по годам</small>
+    <div class="bar" th:each="y : ${result.years}">
+      <span th:text="${y.planned_year ?: '—'}"></span>
+      <span class="track"><i th:style="|width:${y.width}%|"></i></span>
+      <b th:text="${y.quantity}"></b>
+    </div>
+    <span th:if="${result.years.isEmpty()}">Нет данных</span>
+  </div>
+</section>
 <section class="panel table">
   <div class="scroll"><table>
   <thead><tr><th>Объект закупки</th><th>Заказчик / ИНН</th><th>ОКПД2</th><th>Год</th><th class="amount">Финансирование</th><th>Редакция</th></tr></thead>

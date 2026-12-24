@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Журнал загрузок</title>
+  <link rel="stylesheet" href="/catalog.css">
+</head>
+<body>
+<header><nav><a class="brand" href="/">← Планируемые закупки</a><span>44-ФЗ　 /　 Ростовская область</span></nav></header>
+<main>
+<div class="between"><h1>Журнал загрузок</h1><a href="/imports">Все запуски</a></div>
+<p class="subtitle">Время московское. Обновите страницу для проверки текущего запуска.</p>
+<p class="panel empty" th:if="${runs.isEmpty()}">Загрузок ещё не было</p>
+<th:block th:if="${current != null}">
+<h2 th:text="|Запуск № ${current.id} · ${current.label} · ${current.state}|"></h2>
+<p class="notice" th:if="${current.note}" th:text="${current.note}"></p>
+<div class="panel scroll" th:unless="${items.isEmpty()}">
+<table><thead><tr><th>План и редакция</th><th>Результат</th><th>Обычные</th><th>Особые</th><th>Не определены</th><th>Отменены</th></tr></thead>
+<tbody><tr th:each="i : ${items}">
+<td><a th:href="${i.source}" th:text="|${i.plan_number} · версия ${i.version} ↗|" target="_blank" rel="noopener"></a></td>
+<td><span th:text="${i.label}"></span><small th:text="${i.note}"></small></td>
+<td th:text="${i.ordinary}"></td><td th:text="${i.special}"></td>
+<td th:text="${i.unknown}"></td><td th:text="${i.cancelled}"></td>
+</tr></tbody></table></div>
+<h2>История</h2>
+<div class="panel scroll">
+<table><thead><tr><th>Запуск</th><th>Способ</th><th>Статус</th><th>Время, с</th></tr></thead>
+<tbody><tr th:each="r : ${runs}">
+<td><a th:href="@{/imports/{id}(id=${r.id})}" th:text="|№ ${r.id} · ${r.stamp}|"></a></td>
+<td th:text="${r.label}"></td><td th:text="${r.state}"></td><td th:text="${r.seconds ?: '—'}"></td>
+</tr></tbody></table></div></th:block>
+</main></body></html>

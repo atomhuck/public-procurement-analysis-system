@@ -9,7 +9,8 @@ import org.springframework.transaction.annotation.*;
 
 @Repository
 public class CatalogRepository {
-    public record Result(List<Map<String,Object>> rows, boolean next) {}
+    public record Result(List<Map<String,Object>> rows, boolean next, Map<String,Object> summary,
+                         List<Map<String,Object>> years, Map<String,Object> coverage) {}
     private final NamedParameterJdbcTemplate db;
     private final ProfileRules profiles;
     private static final Map<String,String> SORT = Map.of(
@@ -117,6 +118,23 @@ public class CatalogRepository {
                 concat_ws(' / ', %s) as reasons
                 """.formatted(reasons);
         var rows = db.queryForList(details+filter+" order by "+sort+" nulls last, p.id limit 26 offset :offset", bind);
-        return new Result(rows.stream().limit(25).toList(),rows.size()>25);
+        // Тот же отбор и снимок транзакции для таблицы, графика и показателей.
+        var summary = db.queryForMap("""
+                select count(*) positions, count(distinct v.customer_id) customers,
+                       coalesce(sum(p.amount),0) total, count(*)-count(p.amount) missing
+                """ + filter, bind);
+        var years = db.queryForList("""
+                select planned_year, count(*) quantity,
+                       round(100.0*count(*)/max(count(*)) over()) width
+                """ + filter + " group by planned_year order by planned_year", bind);
+        var coverage = db.queryForMap("""
+                select count(*) filter(where not a.stale) plans, count(*) filter(where a.stale) outdated,
+                       to_char(max(v.fetched) at time zone 'Europe/Moscow','DD.MM.YYYY HH24:MI') loaded,
+                       (select case status when 'ok' then 'Загрузка завершена' when 'running' then 'Идёт сбор'
+                           when 'partial' then 'Загружено частично' else 'Ошибка загрузки' end
+                        from import_run where mode<>'probe' order by id desc limit 1) last_run
+                from plan a join plan_version v on a.number=v.plan_number and a.current_version=v.version
+                """, bind);
+        return new Result(rows.stream().limit(25).toList(),rows.size()>25,summary,years,coverage);
     }
 }
