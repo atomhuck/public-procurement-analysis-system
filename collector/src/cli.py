@@ -48,7 +48,7 @@ def local(path):
     if hashlib.sha256(data).hexdigest() != m["sha256"]:
         raise ValueError("Контрольная сумма файла не совпадает")
     if (m["region"] != "61" or not re.fullmatch("[0-9]{18}", m["number"])
-            or not re.fullmatch("[0-9]+", m["org"]) or m["version"] < 1
+            or not re.fullmatch("[0-9]+", m["org"]) or m["version"] < 0
             or not checked(m["card"]).endswith(f"general-info.html?plan-number={m['number']}&version={m['version']}")
             or not re.search(r"/os/printForm/view\.html\?printFormId=[0-9]+$", checked(m["url"]))):
         raise ValueError("Проверьте реквизиты и ссылки на ЕИС")

@@ -40,7 +40,7 @@ def persist(db, run, m, items, totals):
             raise ValueError("Разные сведения в одной редакции")
         db.execute("update plan_version set checked=now() where plan_number=%s and version=%s", key)
         return record(db, run, m, "skipped", "Редакция уже проверена")
-    if current and current > key[1]:
+    if current is not None and current > key[1]:
         return record(db, run, m, "skipped", "Уже есть более новая редакция")
     identity = "org:" + m["org"]
     db.execute("insert into customer(identity_key) values (%s) on conflict do nothing", (identity,))
@@ -64,4 +64,4 @@ def persist(db, run, m, items, totals):
                         [(ids[x["ikz"]], period, amount) for x in items
                          for period, amount in zip(periods, x["amounts"][1:])])
     db.execute("update plan set current_version=%s,stale=false where number=%s", key[::-1])
-    return record(db, run, m, "updated" if current else "added", items=items)
+    return record(db, run, m, "updated" if current is not None else "added", items=items)
