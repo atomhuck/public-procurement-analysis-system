@@ -10,6 +10,7 @@ import org.yaml.snakeyaml.Yaml;
 /** Условия применяются совместно. Второе проверяется до изменения регистра аббревиатур. */
 @Component
 public class ProfileRules {
+    public static final String VERSION="1";
     public record Rule(String id, String name, String pattern, String guard) {}
     private final List<Rule> rules;
 
