@@ -23,7 +23,7 @@ public class ImportController {
                         and (cast(? as bigint) is null or id=?) order by id desc limit 1
                 )
                 select r.id,r.status,r.years,r.pages,r.found,r.expected,r.current_plan,
-                       r.discovery_warning,r.note,
+                       r.discovery_warning,r.note,(select count(*) from intake_state s where s.run_id=r.id and s.status in ('pending','retry')) pending,
                        count(i.id) processed,
                        count(*) filter(where outcome='added') added,
                        count(*) filter(where outcome='updated') updated,

@@ -128,6 +128,8 @@ def discover(page, db, run, args):
     pending = [(y, 1) for y in dict.fromkeys(args.years)]
     found, seen, totals = {}, set(), {}
     warnings = set()
+    # Отдельные свидетельства для каждого года. Общий предел не доказывает полноту.
+    args.coverage = {y: dict(pages=0, exhausted=False, confirmedEmpty=False) for y in args.years}
     pages = 0
     while pending and (args.max_pages is None or pages < args.max_pages):
         year, index = pending.pop(0)
@@ -139,16 +141,25 @@ def discover(page, db, run, args):
             match = re.search(r"\d+", "".join(total.text.split()))
             if match:
                 totals[year] = int(match[0])
+        stats = args.coverage[year]
+        stats["pages"] += 1
+        stats["confirmedEmpty"] = not rows and index == 1 and "По вашему запросу ничего не найдено" in soup.text
+        stats["exhausted"] = not soup.select_one(f'a[data-pagenumber="{index + 1}"]')
+        if not rows and index > 1:
+            stats["warning"] = "Неожиданно пустая страница"
         signature = (year, tuple(sorted(r["number"] for r in rows)))
         pages += 1
         if signature in seen:
+            stats["warning"] = "Повтор страницы"
             warnings.add(f"Повтор страницы за {year} год")
         else:
             seen.add(signature)
             if len(rows) < len(soup.select(".search-registry-entry-block")):
+                stats["warning"] = "Не все карточки распознаны"
                 warnings.add(f"Не все карточки распознаны за {year} год")
             for row in rows:
                 if row["year"] != year:
+                    stats["warning"] = "Год не совпал"
                     warnings.add("Год карточки не совпал с фильтром")
                     continue
                 prev = found.get(row["number"])
@@ -162,6 +173,9 @@ def discover(page, db, run, args):
             db.execute("update import_run set pages=%s,found=%s where id=%s", (pages,len(found),run))
         print(f"Год {year}, страница {index}, найдено уникальных планов: {len(found)}", flush=True)
 
+    for year, stats in args.coverage.items():
+        stats.update(found=sum(r["year"] == year for r in found.values()), expected=totals.get(year),
+                     limited=bool(args.max_pages or args.max_plans or getattr(args, "max_new", None)))
     priority = re.compile("администрац|строительств|архитектур|коммунальн|жкх|благоустрой", re.I)
     cards = sorted(found.values(), key=lambda c: not priority.search(c["customer"]))[:args.max_plans]
     if db is not None:

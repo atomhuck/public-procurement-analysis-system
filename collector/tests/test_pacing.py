@@ -25,3 +25,35 @@ def test_timeout_and_block():
             fetch(gate, lambda: (code, "", 0), wait)
     with pytest.raises(TimeoutError):
         fetch(gate, Mock(side_effect=TimeoutError), wait)
+
+
+def test_temporary_failures_reserve_every_slot():
+    clock = [0]
+    starts = []
+
+    def advance(seconds):
+        clock[0] += seconds
+
+    def gate():
+        if starts:
+            clock[0] = max(clock[0], starts[-1]+60)
+        starts.append(clock[0])
+
+    assert fetch(gate, Mock(side_effect=[TimeoutError(), (503, "", 90), (200, "готово", 0)]), advance) == "готово"
+    assert starts == [0, 60, 180]
+
+
+def test_browser_and_tls_stop(monkeypatch):
+    from src import eis
+    page = MagicMock()
+    monkeypatch.setattr(eis, "reserve", Mock())
+    page.goto.side_effect = eis.Error("ERR_CERT_AUTHORITY_INVALID")
+    with pytest.raises(Blocked):
+        eis.page_html(page, None, 1, eis.REGISTRY, "Проверка")
+    page.goto.side_effect = None
+    page.goto.return_value.status = 200
+    page.title.return_value = "Проверка браузера"
+    page.wait_for_function.side_effect = eis.Error("timeout")
+    with pytest.raises(Blocked):
+        eis.page_html(page, None, 1, eis.REGISTRY, "Проверка")
+    assert page.goto.call_count == 2

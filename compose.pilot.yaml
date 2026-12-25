@@ -18,12 +18,15 @@ services:
       - "127.0.0.1:${PILOT_PORT:-18080}:8080"
     environment:
       DB_URL: jdbc:postgresql://db:5432/procurement_pilot
-  collector:
+  collector: &offline
     environment:
+      PILOT_OFFLINE: "1"
       PGDATABASE: procurement_pilot
     volumes: !override
       - ./data/pilot/import:/imports:ro
       - ./data/pilot/snapshots:/snapshots
+  schedule:
+    <<: *offline
 networks:
   loopback:
     driver_opts:

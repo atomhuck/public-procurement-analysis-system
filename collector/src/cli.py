@@ -20,13 +20,19 @@ def arguments():
     plan.add_argument("--number", required=True)
     search = modes.add_parser("discover")
     search.add_argument("--region", choices=["61"], default="61")
-    search.add_argument("--years", type=int, nargs="+", default=[2027, 2026])
+    search.add_argument("--years", type=int, nargs="+", default=[2027])
     search.add_argument("--max-pages", type=int, default=None)
     search.add_argument("--max-plans", type=int, default=None)
+    search.add_argument("--max-new", type=int)
+    modes.add_parser("schedule")
+    modes.add_parser("resume")
     modes.add_parser("file").add_argument("--manifest", type=Path, required=True)
     args = parser.parse_args()
-    if args.mode == "discover" and any(n is not None and n < 1 for n in (args.max_pages, args.max_plans)):
+    if args.mode == "discover" and any(n is not None and n < 1 for n in (args.max_pages, args.max_plans, args.max_new)):
         parser.error("Ограничение должно быть положительным")
+    if args.mode == "discover" and (len(set(args.years)) != len(args.years)
+            or not all(1000 <= year <= 9999 for year in args.years)):
+        parser.error("Нужны разные четырёхзначные годы")
     if args.mode == "plan" and not re.fullmatch(r"[0-9]{18}", args.number):
         parser.error("Номер плана должен содержать 18 цифр")
     return args
@@ -57,11 +63,23 @@ def local(path):
     return m, data.decode("utf8")
 
 
+def cached(meta):
+    """Повтор после сбоя использует только проверенный комплект той же версии."""
+    root = Path(os.environ["SNAPSHOTS"]) / meta["number"] / str(meta["version"])
+    for path in sorted(root.glob("*/manifest.json")):
+        try:
+            old, html = local(path)
+            if all(old[k] == meta[k] for k in ("year", "org", "version", "number", "url")):
+                return old, html
+        except (ValueError, KeyError, OSError):
+            continue
+    return None
+
+
 def online(db, run, args):
     with browser() as page:
         cards = discover(page, db, run, args)
-        if not cards:
-            return "Планы не найдены"
+        downloaded = 0
         for m in cards:
             db.execute("update import_run set current_plan=%s where id=%s", (m["number"],run))
             print(m["number"], "версия", m["version"], flush=True)
@@ -70,17 +88,32 @@ def online(db, run, args):
             if row and row[0] is not None and row[0] >= m["version"]:
                 record(db, run, m, "skipped", "Редакция уже загружена")
                 continue
+            reuse = cached(m)
+            if not reuse and getattr(args, "max_new", None) and downloaded >= args.max_new:
+                break
             if signal(db, run, m["year"], "revisionSeen", planNumber=m["number"], revision=m["version"]) != "observed":
                 raise ValueError("Наблюдение не подтверждено")
             try:
-                html = page_html(page, db, run, m["url"], "Печатная форма")
-                m["fetched"] = datetime.now(timezone.utc).isoformat()
-                snapshot(m, html)
+                if reuse:
+                    m, html = reuse
+                else:
+                    downloaded += 1
+                    html = page_html(page, db, run, m["url"], "Печатная форма")
+                    m["fetched"] = datetime.now(timezone.utc).isoformat()
+                    snapshot(m, html)
                 print(publish(db, run, m, html, args.mode), flush=True)
             except Pending:
                 raise
             except (TimeoutError, ValueError) as err:
                 record(db, run, m, "error", str(err))
+
+
+    for year, stats in getattr(args, "coverage", {}).items():
+        if signal(db, run, year, "scopeClosed", **stats) != "closed":
+            db.execute("update import_run set discovery_warning=coalesce(discovery_warning,%s) where id=%s",
+                       ("Есть неполные годы", run))
+    if not cards:
+        return "Планы не найдены"
 
 
 def execute(db, args):
@@ -89,18 +122,31 @@ def execute(db, args):
     # Сессионная блокировка снимается при закрытии соединения, в том числе при аварии.
     if not db.execute("select pg_try_advisory_lock(610044)").fetchone()[0]:
         print("Другой импорт ещё выполняется")
-        return 2
+        return 3 if hasattr(args, "day") else 2
+    if args.mode == "resume":
+        db.execute("update source_state set blocked=false,blocked_at=null where name='eis'")
+        print("Пауза снята. Интервал сохранён. Запустите discover для продолжения.")
+        return 0
+    if args.mode != "file" and (os.getenv("PILOT_OFFLINE") == "1" or
+            db.execute("select blocked from source_state where name='eis'").fetchone()[0]):
+        print("Сетевой сбор приостановлен")
+        return 3 if hasattr(args, "day") else 2
     if db.execute("select exists(select from intake_state where status in ('pending','retry'))").fetchone()[0]:
         print("Ожидается обработка документов предыдущего запуска")
         return 2
     db.execute("""update import_run set status='error', finished=now(), note='Прервано до завершения'
                   where status='running' and mode<>'probe'""")
+    db.execute("""update schedule_run set status='error' where status='running'
+                  and local_day is distinct from %s""", (getattr(args, "day", None),))
     limit = {"plan": 2, "file": 0}.get(args.mode)
     if args.mode == "discover" and args.max_pages and args.max_plans:
         limit = args.max_pages + args.max_plans
     years = ", ".join(map(str, getattr(args, "years", []))) or None
     run = db.execute("insert into import_run(mode,request_limit,years) values (%s,%s,%s) returning id",
                      (args.mode, limit, years)).fetchone()[0]
+    if hasattr(args, "day"):
+        db.execute("update schedule_run set run_id=%s where local_day=%s", (run,args.day))
+    args.coverage = {}
     note, status = None, "ok"
     try:
         if args.mode == "file":
@@ -109,10 +155,19 @@ def execute(db, args):
             publish(db, run, meta, html, "file")
         else:
             note = online(db, run, args)
-    except (Blocked, ValueError, TimeoutError) as err:
+    except Blocked as err:
+        db.execute("update source_state set blocked=true,blocked_at=now() where name='eis'")
+        note, status = str(err), "error"
+    except (ValueError, TimeoutError) as err:
         note, status = str(err), "error"
     except Exception as err:
         note, status = "Сбой импорта: " + type(err).__name__, "error"
+    if status == "error" and args.mode == "discover":
+        for year in args.years:
+            stats = args.coverage.get(year, {})
+            db.execute("""insert into import_scope(run_id,plan_year,pages,found,expected,errors,finished,reason)
+                          values (%s,%s,%s,%s,%s,1,now(),%s) on conflict do nothing""",
+                       (run, year, stats.get("pages",0), stats.get("found",0), stats.get("expected"), note))
     rows = db.execute("""select outcome,count(*),sum(ordinary+special+unknown+cancelled)
                          from import_item where run_id=%s group by outcome""", (run,)).fetchall()
     warning, = db.execute("select discovery_warning from import_run where id=%s", (run,)).fetchone()
@@ -129,6 +184,9 @@ def execute(db, args):
 if __name__ == "__main__":
     options = arguments()
     try:
+        if options.mode == "schedule":
+            from .schedule import loop
+            loop(execute)
         with psycopg.connect(autocommit=True) as conn:
             sys.exit(execute(conn, options))
     except psycopg.Error as error:
