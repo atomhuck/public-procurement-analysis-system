@@ -12,6 +12,9 @@ if (!(Test-Path .env)) {
     if ($_ -match "_PASSWORD=$") { $_ + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) } else { $_ }
   } | Set-Content .env
 }
+if (!(Select-String -Quiet "^APP_PASSWORD=" .env)) {
+  Add-Content .env ("APP_PASSWORD=" + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)))
+}
 New-Item -ItemType Directory -Force data/import,data/snapshots | Out-Null
 docker compose config --quiet
 docker compose up -d --build --wait db app

@@ -13,7 +13,7 @@ class CatalogTest extends SchemaTest {
             truncate customer,plan,plan_version,position,position_code,payment restart identity cascade;
             insert into customer(identity_key) values ('тест');
             insert into plan(number) values ('000000000000000001');
-            insert into plan_version values ('000000000000000001',1,1,'Водоканал','0123456789',null,'61',
+            insert into plan_version(plan_number,version,customer_id,customer_name,inn,kpp,region,plan_year,published,card_url,print_url,digest,totals,fetched,checked) values ('000000000000000001',1,1,'Водоканал','0123456789',null,'61',
                 2026,'2026-01-01','https://zakupki.gov.ru/','https://zakupki.gov.ru/','x','[]',now(),now());
             update plan set current_version=1;
             insert into position(plan_number,version,ikz,number,title,planned_year,amount,kind,basis)

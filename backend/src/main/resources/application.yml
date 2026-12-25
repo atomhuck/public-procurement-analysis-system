@@ -1,12 +1,10 @@
 spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://db:5432/procurement}
-    username: eis_reader
-    password: ${READER_PASSWORD}
+    username: procurement_app
+    password: ${APP_PASSWORD}
   flyway:
-    user: eis_owner
-    password: ${OWNER_PASSWORD}
-    url: ${spring.datasource.url}
+    enabled: false
   thymeleaf:
     cache: true
 server:

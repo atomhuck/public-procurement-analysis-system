@@ -1,31 +1,61 @@
 name: procurement
+x-db-admin: &db-admin
+  POSTGRES_DB: procurement
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure .env}
+  OWNER_PASSWORD: ${OWNER_PASSWORD:?Configure .env}
+  READER_PASSWORD: ${READER_PASSWORD:?Configure .env}
+  WRITER_PASSWORD: ${WRITER_PASSWORD:?Configure .env}
+  APP_PASSWORD: ${APP_PASSWORD:?Configure .env}
+
+# Два режима одного приложения. Пустой и рабочий стенды используют разные теги.
+x-backend: &backend
+  image: ${COMPOSE_PROJECT_NAME}-app
+  build: ./backend
+  pull_policy: never
+
 services:
   db:
     image: postgres:17.11-bookworm
-    environment:
-      POSTGRES_DB: procurement
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure .env}
-      OWNER_PASSWORD: ${OWNER_PASSWORD:?Configure .env}
-      READER_PASSWORD: ${READER_PASSWORD:?Configure .env}
-      WRITER_PASSWORD: ${WRITER_PASSWORD:?Configure .env}
+    environment: *db-admin
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/ensure-roles.sh:/opt/procurement/ensure-roles.sh:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-d", "procurement", "-h", "127.0.0.1"]
       interval: 3s
       timeout: 3s
       retries: 25
-  app:
-    build: ./backend
-    ports:
-      - "127.0.0.1:8080:8080"
+  roles:
+    image: postgres:17.11-bookworm
     environment:
-      READER_PASSWORD: ${READER_PASSWORD}
-      OWNER_PASSWORD: ${OWNER_PASSWORD}
+      <<: *db-admin
+      PGHOST: db
+    entrypoint: ["sh", "/opt/procurement/ensure-roles.sh"]
+    volumes:
+      - ./db/ensure-roles.sh:/opt/procurement/ensure-roles.sh:ro
     depends_on:
       db:
         condition: service_healthy
+  migrate:
+    <<: *backend
+    environment:
+      MIGRATE: "true"
+      DB_URL: jdbc:postgresql://db:5432/procurement
+      OWNER_PASSWORD: ${OWNER_PASSWORD:?Configure .env}
+    depends_on:
+      roles:
+        condition: service_completed_successfully
+  app:
+    <<: *backend
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/procurement
+      APP_PASSWORD: ${APP_PASSWORD:?Configure .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
       interval: 4s
