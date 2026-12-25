@@ -9,7 +9,7 @@ import re
 import sys
 import psycopg
 from .eis import browser, checked, discover, page_html
-from .repository import publish, record
+from .repository import publish, record, signal, Pending
 from .pacing import Blocked
 
 
@@ -65,26 +65,33 @@ def online(db, run, args):
         for m in cards:
             db.execute("update import_run set current_plan=%s where id=%s", (m["number"],run))
             print(m["number"], "версия", m["version"], flush=True)
-            row = db.execute("""select current_version from plan where number=%s""",
+            row = db.execute("""select current_version from known_plans where number=%s""",
                              (m["number"],)).fetchone()
             if row and row[0] is not None and row[0] >= m["version"]:
                 record(db, run, m, "skipped", "Редакция уже загружена")
                 continue
-            if row:
-                db.execute("update plan set stale=true where number=%s", (m["number"],))
+            if signal(db, run, m["year"], "revisionSeen", planNumber=m["number"], revision=m["version"]) != "observed":
+                raise ValueError("Наблюдение не подтверждено")
             try:
                 html = page_html(page, db, run, m["url"], "Печатная форма")
                 m["fetched"] = datetime.now(timezone.utc).isoformat()
                 snapshot(m, html)
-                print(publish(db, run, m, html), flush=True)
+                print(publish(db, run, m, html, args.mode), flush=True)
+            except Pending:
+                raise
             except (TimeoutError, ValueError) as err:
                 record(db, run, m, "error", str(err))
 
 
 def execute(db, args):
+    if db.execute("select version from intake_protocol").fetchone() != (1,):
+        raise ValueError("Приём редакций недоступен")
     # Сессионная блокировка снимается при закрытии соединения, в том числе при аварии.
     if not db.execute("select pg_try_advisory_lock(610044)").fetchone()[0]:
         print("Другой импорт ещё выполняется")
+        return 2
+    if db.execute("select exists(select from intake_state where status in ('pending','retry'))").fetchone()[0]:
+        print("Ожидается обработка документов предыдущего запуска")
         return 2
     db.execute("""update import_run set status='error', finished=now(), note='Прервано до завершения'
                   where status='running' and mode<>'probe'""")
@@ -99,7 +106,7 @@ def execute(db, args):
         if args.mode == "file":
             meta, html = local(args.manifest)
             snapshot(meta, html)
-            publish(db, run, meta, html)
+            publish(db, run, meta, html, "file")
         else:
             note = online(db, run, args)
     except (Blocked, ValueError, TimeoutError) as err:

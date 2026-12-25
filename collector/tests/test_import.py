@@ -1,23 +1,23 @@
-from pathlib import Path
-import psycopg
+"""Приём проверяем без записи тестовых строк в подключённую БД."""
+from unittest.mock import Mock, patch
+from uuid import uuid4
+import pytest
+from src.repository import send, Pending
 
-from src.repository import publish
+
+def test_transport_reuses_envelope():
+    db = Mock(autocommit=True)
+    db.execute.return_value.fetchone.return_value = ("duplicate", "Повтор")
+    body = dict(deliveryId=str(uuid4()))
+    assert send(db, body)[0] == "duplicate"
+    assert "submit_intake" in db.execute.call_args_list[0].args[0]
+    db.autocommit = False
+    with pytest.raises(ValueError):
+        send(db, body)
 
 
-def test_revisions_rollback_and_quarantine():
-    html = (Path(__file__).parent / "fixtures/plan.html").read_text("utf8").replace(
-        "<table>", "<table><tr><td>Полное наименование</td><td>Тест</td><td>ИНН</td><td></td></tr>")
-    meta = dict(number="000000000000000001", version=0, year=2026, customer="Тест",
-                org="fixture", region="61", published=None, card="test", url="test",
-                fetched="2026-01-01T00:00:00Z")
-    with psycopg.connect() as db, db.transaction(force_rollback=True):
-        run = db.execute("insert into import_run(mode,request_limit) values ('test',0) returning id").fetchone()[0]
-        assert publish(db, run, meta, html) == "added"
-        assert publish(db, run, meta, html) == "skipped"
-        assert publish(db, run, meta, html.replace("водовода", "сети")) == "quarantine"
-        meta["version"] = 2
-        assert publish(db, run, meta, "bad") == "quarantine"
-        sql = "select current_version,stale from plan where number=%s"
-        assert db.execute(sql, (meta["number"],)).fetchone() == (0, True)
-        assert publish(db, run, meta, html) == "updated"
-        assert db.execute(sql, (meta["number"],)).fetchone() == (2, False)
+def test_late_receipt_is_not_success():
+    db = Mock(autocommit=True)
+    with patch("src.repository.time.monotonic", side_effect=[0, 31]), pytest.raises(Pending):
+        send(db, dict(deliveryId=str(uuid4())))
+    assert db.execute.call_count == 1
