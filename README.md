@@ -9,7 +9,7 @@
 ```powershell
 if (!(Test-Path .env)) {
   Get-Content .env.example | ForEach-Object {
-    $_ + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+    if ($_ -match "_PASSWORD=$") { $_ + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) } else { $_ }
   } | Set-Content .env
 }
 New-Item -ItemType Directory -Force data/import,data/snapshots | Out-Null
@@ -78,3 +78,27 @@ docker compose --profile import run --rm --entrypoint python collector -m pytest
 Push-Location backend
 try { .\mvnw.cmd verify } finally { Pop-Location }
 ```
+
+## Резервная копия и проверка восстановления
+
+Дождитесь окончания загрузок. В PowerShell 7.4+ сохраните архив с новым именем, копию снимков и образы текущей версии. Для восстановления используйте пустой отдельный том, проект и локальный файл с другими паролями. Пилотная сеть изолирована. Рабочий том не очищайте.
+
+```powershell
+New-Item -ItemType Directory -Force data/backup | Out-Null
+docker compose exec -T db pg_dump -U postgres -Fc procurement > data/backup/v3.dump
+Copy-Item data/snapshots data/backup/snapshots -Recurse
+docker image save -o data/backup/v3-images.tar procurement-app procurement-collector
+if (!(Test-Path data/pilot.env)) {
+  Get-Content .env.example | ForEach-Object {
+    if ($_ -match "_PASSWORD=$") { $_ + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) } else { $_ }
+  } | Set-Content data/pilot.env
+}
+$pilot = @('compose','--env-file','data/pilot.env','-p','procurement-pilot','-f','compose.yaml','-f','compose.pilot.yaml')
+docker @pilot config --quiet
+docker @pilot up -d --wait db
+docker @pilot cp data/backup/v3.dump db:/tmp/source.dump
+docker @pilot exec -T db pg_restore -U postgres --exit-on-error -d procurement_pilot /tmp/source.dump
+docker @pilot exec -T db psql -U postgres -d procurement_pilot -c "select kind,count(*),sum(amount) from position group by kind"
+```
+
+Сверьте число строк и суммы с тем же запросом в исходной базе. При ошибке восстановления остановитесь до миграции и сохраните архив.
