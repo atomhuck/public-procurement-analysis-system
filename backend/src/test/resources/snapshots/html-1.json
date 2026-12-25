@@ -1,0 +1,2064 @@
+{
+  "law": "44",
+  "region": "61",
+  "planNumber": "000000000000000001",
+  "revision": 1,
+  "planYear": 2027,
+  "full": true,
+  "publishedDate": null,
+  "customer": {
+    "key": "org:123",
+    "name": "Учебный заказчик",
+    "inn": null,
+    "kpp": null
+  },
+  "positions": [
+    {
+      "number": "0001",
+      "ikz": "000000000000000000000000000000000001",
+      "externalId": null,
+      "title": "Работы 1",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "200.00",
+      "payments": {
+        "2027": "0.00",
+        "2028": "200.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0002",
+      "ikz": "000000000000000000000000000000000002",
+      "externalId": null,
+      "title": "Работы 2",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "200.00",
+      "payments": {
+        "2027": "200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0003",
+      "ikz": "000000000000000000000000000000000003",
+      "externalId": null,
+      "title": "Работы 3",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "300.00",
+      "payments": {
+        "2027": "300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0004",
+      "ikz": "000000000000000000000000000000000004",
+      "externalId": null,
+      "title": "Работы 4",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "400.00",
+      "payments": {
+        "2027": "400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0005",
+      "ikz": "000000000000000000000000000000000005",
+      "externalId": null,
+      "title": "Работы 5",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "500.00",
+      "payments": {
+        "2027": "500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0006",
+      "ikz": "000000000000000000000000000000000006",
+      "externalId": null,
+      "title": "Работы 6",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "600.00",
+      "payments": {
+        "2027": "600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0007",
+      "ikz": "000000000000000000000000000000000007",
+      "externalId": null,
+      "title": "Работы 7",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "700.00",
+      "payments": {
+        "2027": "700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0008",
+      "ikz": "000000000000000000000000000000000008",
+      "externalId": null,
+      "title": "Работы 8",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "800.00",
+      "payments": {
+        "2027": "800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0009",
+      "ikz": "000000000000000000000000000000000009",
+      "externalId": null,
+      "title": "Работы 9",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "900.00",
+      "payments": {
+        "2027": "900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0010",
+      "ikz": "000000000000000000000000000000000010",
+      "externalId": null,
+      "title": "Работы 10",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1000.00",
+      "payments": {
+        "2027": "1000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0011",
+      "ikz": "000000000000000000000000000000000011",
+      "externalId": null,
+      "title": "Работы 11",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1100.00",
+      "payments": {
+        "2027": "1100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0012",
+      "ikz": "000000000000000000000000000000000012",
+      "externalId": null,
+      "title": "Работы 12",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1200.00",
+      "payments": {
+        "2027": "1200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0013",
+      "ikz": "000000000000000000000000000000000013",
+      "externalId": null,
+      "title": "Работы 13",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1300.00",
+      "payments": {
+        "2027": "1300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0014",
+      "ikz": "000000000000000000000000000000000014",
+      "externalId": null,
+      "title": "Работы 14",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1400.00",
+      "payments": {
+        "2027": "1400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0015",
+      "ikz": "000000000000000000000000000000000015",
+      "externalId": null,
+      "title": "Работы 15",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1500.00",
+      "payments": {
+        "2027": "1500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0016",
+      "ikz": "000000000000000000000000000000000016",
+      "externalId": null,
+      "title": "Работы 16",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1600.00",
+      "payments": {
+        "2027": "1600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0017",
+      "ikz": "000000000000000000000000000000000017",
+      "externalId": null,
+      "title": "Работы 17",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1700.00",
+      "payments": {
+        "2027": "1700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0018",
+      "ikz": "000000000000000000000000000000000018",
+      "externalId": null,
+      "title": "Работы 18",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1800.00",
+      "payments": {
+        "2027": "1800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0019",
+      "ikz": "000000000000000000000000000000000019",
+      "externalId": null,
+      "title": "Работы 19",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "1900.00",
+      "payments": {
+        "2027": "1900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0020",
+      "ikz": "000000000000000000000000000000000020",
+      "externalId": null,
+      "title": "Работы 20",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2000.00",
+      "payments": {
+        "2027": "2000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0021",
+      "ikz": "000000000000000000000000000000000021",
+      "externalId": null,
+      "title": "Работы 21",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2100.00",
+      "payments": {
+        "2027": "2100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0022",
+      "ikz": "000000000000000000000000000000000022",
+      "externalId": null,
+      "title": "Работы 22",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2200.00",
+      "payments": {
+        "2027": "2200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0023",
+      "ikz": "000000000000000000000000000000000023",
+      "externalId": null,
+      "title": "Работы 23",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2300.00",
+      "payments": {
+        "2027": "2300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0024",
+      "ikz": "000000000000000000000000000000000024",
+      "externalId": null,
+      "title": "Работы 24",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2400.00",
+      "payments": {
+        "2027": "2400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0025",
+      "ikz": "000000000000000000000000000000000025",
+      "externalId": null,
+      "title": "Работы 25",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2500.00",
+      "payments": {
+        "2027": "2500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0026",
+      "ikz": "000000000000000000000000000000000026",
+      "externalId": null,
+      "title": "Работы 26",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2600.00",
+      "payments": {
+        "2027": "2600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0027",
+      "ikz": "000000000000000000000000000000000027",
+      "externalId": null,
+      "title": "Работы 27",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2700.00",
+      "payments": {
+        "2027": "2700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0028",
+      "ikz": "000000000000000000000000000000000028",
+      "externalId": null,
+      "title": "Работы 28",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2800.00",
+      "payments": {
+        "2027": "2800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0029",
+      "ikz": "000000000000000000000000000000000029",
+      "externalId": null,
+      "title": "Работы 29",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "2900.00",
+      "payments": {
+        "2027": "2900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0030",
+      "ikz": "000000000000000000000000000000000030",
+      "externalId": null,
+      "title": "Работы 30",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3000.00",
+      "payments": {
+        "2027": "3000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0031",
+      "ikz": "000000000000000000000000000000000031",
+      "externalId": null,
+      "title": "Работы 31",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3100.00",
+      "payments": {
+        "2027": "3100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0032",
+      "ikz": "000000000000000000000000000000000032",
+      "externalId": null,
+      "title": "Работы 32",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3200.00",
+      "payments": {
+        "2027": "3200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0033",
+      "ikz": "000000000000000000000000000000000033",
+      "externalId": null,
+      "title": "Работы 33",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3300.00",
+      "payments": {
+        "2027": "3300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0034",
+      "ikz": "000000000000000000000000000000000034",
+      "externalId": null,
+      "title": "Работы 34",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3400.00",
+      "payments": {
+        "2027": "3400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0035",
+      "ikz": "000000000000000000000000000000000035",
+      "externalId": null,
+      "title": "Работы 35",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3500.00",
+      "payments": {
+        "2027": "3500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0036",
+      "ikz": "000000000000000000000000000000000036",
+      "externalId": null,
+      "title": "Работы 36",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3600.00",
+      "payments": {
+        "2027": "3600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0037",
+      "ikz": "000000000000000000000000000000000037",
+      "externalId": null,
+      "title": "Работы 37",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3700.00",
+      "payments": {
+        "2027": "3700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0038",
+      "ikz": "000000000000000000000000000000000038",
+      "externalId": null,
+      "title": "Работы 38",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3800.00",
+      "payments": {
+        "2027": "3800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0039",
+      "ikz": "000000000000000000000000000000000039",
+      "externalId": null,
+      "title": "Работы 39",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "3900.00",
+      "payments": {
+        "2027": "3900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0040",
+      "ikz": "000000000000000000000000000000000040",
+      "externalId": null,
+      "title": "Работы 40",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4000.00",
+      "payments": {
+        "2027": "4000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0041",
+      "ikz": "000000000000000000000000000000000041",
+      "externalId": null,
+      "title": "Работы 41",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4100.00",
+      "payments": {
+        "2027": "4100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0042",
+      "ikz": "000000000000000000000000000000000042",
+      "externalId": null,
+      "title": "Работы 42",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4200.00",
+      "payments": {
+        "2027": "4200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0043",
+      "ikz": "000000000000000000000000000000000043",
+      "externalId": null,
+      "title": "Работы 43",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4300.00",
+      "payments": {
+        "2027": "4300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0044",
+      "ikz": "000000000000000000000000000000000044",
+      "externalId": null,
+      "title": "Работы 44",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4400.00",
+      "payments": {
+        "2027": "4400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0045",
+      "ikz": "000000000000000000000000000000000045",
+      "externalId": null,
+      "title": "Работы 45",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4500.00",
+      "payments": {
+        "2027": "4500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0046",
+      "ikz": "000000000000000000000000000000000046",
+      "externalId": null,
+      "title": "Работы 46",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4600.00",
+      "payments": {
+        "2027": "4600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0047",
+      "ikz": "000000000000000000000000000000000047",
+      "externalId": null,
+      "title": "Работы 47",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4700.00",
+      "payments": {
+        "2027": "4700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0048",
+      "ikz": "000000000000000000000000000000000048",
+      "externalId": null,
+      "title": "Работы 48",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4800.00",
+      "payments": {
+        "2027": "4800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0049",
+      "ikz": "000000000000000000000000000000000049",
+      "externalId": null,
+      "title": "Работы 49",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "4900.00",
+      "payments": {
+        "2027": "4900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0050",
+      "ikz": "000000000000000000000000000000000050",
+      "externalId": null,
+      "title": "Работы 50",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5000.00",
+      "payments": {
+        "2027": "5000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0051",
+      "ikz": "000000000000000000000000000000000051",
+      "externalId": null,
+      "title": "Работы 51",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5100.00",
+      "payments": {
+        "2027": "5100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0052",
+      "ikz": "000000000000000000000000000000000052",
+      "externalId": null,
+      "title": "Работы 52",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5200.00",
+      "payments": {
+        "2027": "5200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0053",
+      "ikz": "000000000000000000000000000000000053",
+      "externalId": null,
+      "title": "Работы 53",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5300.00",
+      "payments": {
+        "2027": "5300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0054",
+      "ikz": "000000000000000000000000000000000054",
+      "externalId": null,
+      "title": "Работы 54",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5400.00",
+      "payments": {
+        "2027": "5400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0055",
+      "ikz": "000000000000000000000000000000000055",
+      "externalId": null,
+      "title": "Работы 55",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5500.00",
+      "payments": {
+        "2027": "5500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0056",
+      "ikz": "000000000000000000000000000000000056",
+      "externalId": null,
+      "title": "Работы 56",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5600.00",
+      "payments": {
+        "2027": "5600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0057",
+      "ikz": "000000000000000000000000000000000057",
+      "externalId": null,
+      "title": "Работы 57",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5700.00",
+      "payments": {
+        "2027": "5700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0058",
+      "ikz": "000000000000000000000000000000000058",
+      "externalId": null,
+      "title": "Работы 58",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5800.00",
+      "payments": {
+        "2027": "5800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0059",
+      "ikz": "000000000000000000000000000000000059",
+      "externalId": null,
+      "title": "Работы 59",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "5900.00",
+      "payments": {
+        "2027": "5900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0060",
+      "ikz": "000000000000000000000000000000000060",
+      "externalId": null,
+      "title": "Работы 60",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6000.00",
+      "payments": {
+        "2027": "6000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0061",
+      "ikz": "000000000000000000000000000000000061",
+      "externalId": null,
+      "title": "Работы 61",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6100.00",
+      "payments": {
+        "2027": "6100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0062",
+      "ikz": "000000000000000000000000000000000062",
+      "externalId": null,
+      "title": "Работы 62",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6200.00",
+      "payments": {
+        "2027": "6200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0063",
+      "ikz": "000000000000000000000000000000000063",
+      "externalId": null,
+      "title": "Работы 63",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6300.00",
+      "payments": {
+        "2027": "6300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0064",
+      "ikz": "000000000000000000000000000000000064",
+      "externalId": null,
+      "title": "Работы 64",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6400.00",
+      "payments": {
+        "2027": "6400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0065",
+      "ikz": "000000000000000000000000000000000065",
+      "externalId": null,
+      "title": "Работы 65",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6500.00",
+      "payments": {
+        "2027": "6500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0066",
+      "ikz": "000000000000000000000000000000000066",
+      "externalId": null,
+      "title": "Работы 66",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6600.00",
+      "payments": {
+        "2027": "6600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0067",
+      "ikz": "000000000000000000000000000000000067",
+      "externalId": null,
+      "title": "Работы 67",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6700.00",
+      "payments": {
+        "2027": "6700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0068",
+      "ikz": "000000000000000000000000000000000068",
+      "externalId": null,
+      "title": "Работы 68",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6800.00",
+      "payments": {
+        "2027": "6800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0069",
+      "ikz": "000000000000000000000000000000000069",
+      "externalId": null,
+      "title": "Работы 69",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "6900.00",
+      "payments": {
+        "2027": "6900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0070",
+      "ikz": "000000000000000000000000000000000070",
+      "externalId": null,
+      "title": "Работы 70",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7000.00",
+      "payments": {
+        "2027": "7000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0071",
+      "ikz": "000000000000000000000000000000000071",
+      "externalId": null,
+      "title": "Работы 71",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7100.00",
+      "payments": {
+        "2027": "7100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0072",
+      "ikz": "000000000000000000000000000000000072",
+      "externalId": null,
+      "title": "Работы 72",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7200.00",
+      "payments": {
+        "2027": "7200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0073",
+      "ikz": "000000000000000000000000000000000073",
+      "externalId": null,
+      "title": "Работы 73",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7300.00",
+      "payments": {
+        "2027": "7300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0074",
+      "ikz": "000000000000000000000000000000000074",
+      "externalId": null,
+      "title": "Работы 74",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7400.00",
+      "payments": {
+        "2027": "7400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0075",
+      "ikz": "000000000000000000000000000000000075",
+      "externalId": null,
+      "title": "Работы 75",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7500.00",
+      "payments": {
+        "2027": "7500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0076",
+      "ikz": "000000000000000000000000000000000076",
+      "externalId": null,
+      "title": "Работы 76",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7600.00",
+      "payments": {
+        "2027": "7600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0077",
+      "ikz": "000000000000000000000000000000000077",
+      "externalId": null,
+      "title": "Работы 77",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7700.00",
+      "payments": {
+        "2027": "7700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0078",
+      "ikz": "000000000000000000000000000000000078",
+      "externalId": null,
+      "title": "Работы 78",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7800.00",
+      "payments": {
+        "2027": "7800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0079",
+      "ikz": "000000000000000000000000000000000079",
+      "externalId": null,
+      "title": "Работы 79",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "7900.00",
+      "payments": {
+        "2027": "7900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0080",
+      "ikz": "000000000000000000000000000000000080",
+      "externalId": null,
+      "title": "Работы 80",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8000.00",
+      "payments": {
+        "2027": "8000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0081",
+      "ikz": "000000000000000000000000000000000081",
+      "externalId": null,
+      "title": "Работы 81",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8100.00",
+      "payments": {
+        "2027": "8100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0082",
+      "ikz": "000000000000000000000000000000000082",
+      "externalId": null,
+      "title": "Работы 82",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8200.00",
+      "payments": {
+        "2027": "8200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0083",
+      "ikz": "000000000000000000000000000000000083",
+      "externalId": null,
+      "title": "Работы 83",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8300.00",
+      "payments": {
+        "2027": "8300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0084",
+      "ikz": "000000000000000000000000000000000084",
+      "externalId": null,
+      "title": "Работы 84",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8400.00",
+      "payments": {
+        "2027": "8400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0085",
+      "ikz": "000000000000000000000000000000000085",
+      "externalId": null,
+      "title": "Работы 85",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8500.00",
+      "payments": {
+        "2027": "8500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0086",
+      "ikz": "000000000000000000000000000000000086",
+      "externalId": null,
+      "title": "Работы 86",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8600.00",
+      "payments": {
+        "2027": "8600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0087",
+      "ikz": "000000000000000000000000000000000087",
+      "externalId": null,
+      "title": "Работы 87",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8700.00",
+      "payments": {
+        "2027": "8700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0088",
+      "ikz": "000000000000000000000000000000000088",
+      "externalId": null,
+      "title": "Работы 88",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8800.00",
+      "payments": {
+        "2027": "8800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0089",
+      "ikz": "000000000000000000000000000000000089",
+      "externalId": null,
+      "title": "Работы 89",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "8900.00",
+      "payments": {
+        "2027": "8900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0090",
+      "ikz": "000000000000000000000000000000000090",
+      "externalId": null,
+      "title": "Работы 90",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9000.00",
+      "payments": {
+        "2027": "9000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0091",
+      "ikz": "000000000000000000000000000000000091",
+      "externalId": null,
+      "title": "Работы 91",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9100.00",
+      "payments": {
+        "2027": "9100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0092",
+      "ikz": "000000000000000000000000000000000092",
+      "externalId": null,
+      "title": "Работы 92",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9200.00",
+      "payments": {
+        "2027": "9200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0093",
+      "ikz": "000000000000000000000000000000000093",
+      "externalId": null,
+      "title": "Работы 93",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9300.00",
+      "payments": {
+        "2027": "9300.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0094",
+      "ikz": "000000000000000000000000000000000094",
+      "externalId": null,
+      "title": "Работы 94",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9400.00",
+      "payments": {
+        "2027": "9400.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0095",
+      "ikz": "000000000000000000000000000000000095",
+      "externalId": null,
+      "title": "Работы 95",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9500.00",
+      "payments": {
+        "2027": "9500.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0096",
+      "ikz": "000000000000000000000000000000000096",
+      "externalId": null,
+      "title": "Работы 96",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9600.00",
+      "payments": {
+        "2027": "9600.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0097",
+      "ikz": "000000000000000000000000000000000097",
+      "externalId": null,
+      "title": "Работы 97",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9700.00",
+      "payments": {
+        "2027": "9700.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0098",
+      "ikz": "000000000000000000000000000000000098",
+      "externalId": null,
+      "title": "Работы 98",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9800.00",
+      "payments": {
+        "2027": "9800.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0099",
+      "ikz": "000000000000000000000000000000000099",
+      "externalId": null,
+      "title": "Работы 99",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "9900.00",
+      "payments": {
+        "2027": "9900.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0100",
+      "ikz": "000000000000000000000000000000000100",
+      "externalId": null,
+      "title": "Работы 100",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "10000.00",
+      "payments": {
+        "2027": "10000.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0101",
+      "ikz": "000000000000000000000000000000000101",
+      "externalId": null,
+      "title": "Разработка схемы теплоснабжения и ГИС",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "10100.00",
+      "payments": {
+        "2027": "10100.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    },
+    {
+      "number": "0102",
+      "ikz": "000000000000000000000000000000000102",
+      "externalId": null,
+      "title": "Работы 102",
+      "plannedYear": 2027,
+      "kind": "ordinary",
+      "cancelled": null,
+      "codes": {
+        "71.12": null
+      },
+      "basis": "Предмет и классификатор",
+      "amount": "10200.00",
+      "payments": {
+        "2027": "10200.00",
+        "2028": "0.00",
+        "2029": "0.00",
+        "later": "0.00"
+      }
+    }
+  ],
+  "totals": [
+    "525400.00",
+    "525200.00",
+    "200.00",
+    "0.00",
+    "0.00"
+  ]
+}
