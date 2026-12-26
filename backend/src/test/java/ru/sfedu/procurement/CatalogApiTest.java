@@ -21,4 +21,10 @@ class CatalogApiTest extends CatalogTest {
         api.remove(track);
         assertTrue(((List<?>)api.list()).isEmpty());
     }
+
+    @Test void emptyPageRetainsSummary(){
+        var view=new CatalogApiController(catalog,new ProfileRules()).search(Map.of("page","2","okpdPrefix","71"));
+        assertEquals(List.of(),view.get("items"));
+        assertEquals(1L,((Map<?,?>)view.get("summary")).get("positions"));
+    }
 }

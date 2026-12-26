@@ -59,16 +59,30 @@ public class CatalogRepository {
                     coalesce(amount::text,'—'), ' / ' order by period) from payment where position_id=p.id) as payments,
                 concat_ws(' / ', %s) as reasons
                 """.formatted(reasons);
-        var rows = db.queryForList(details+filter+" order by "+sort+" nulls last, p.id limit 26 offset :offset", bind);
-        // Тот же отбор и снимок транзакции для таблицы, графика и показателей.
-        var summary = db.queryForMap("""
-                select count(*) positions, count(distinct v.customer_id) customers,
-                       coalesce(sum(p.amount),0) total, count(*)-count(p.amount) missing
-                """ + filter, bind);
-        var years = db.queryForList("""
-                select planned_year, count(*) quantity,
-                       round(100.0*count(*)/max(count(*)) over()) width
-                """ + filter + " group by planned_year order by planned_year", bind);
+        // Сначала сортируем узкие ключи. Коды, платежи и причины нужны лишь для видимой страницы.
+        String order=" order by "+sort+" nulls last, p.id";
+        var rows = db.queryForList("with page as materialized (select p.id "+filter+order+
+                " limit 26 offset :offset) "+details+"""
+                from page join position p on p.id=page.id
+                join plan_version v using(plan_number,version)
+                """+order, bind);
+        // GROUPING отличает общий итог от строк, у которых год действительно неизвестен.
+        var aggregates = db.queryForList("""
+                select grouping(planned_year) overall, planned_year, count(*) positions,
+                       count(distinct v.customer_id) customers, coalesce(sum(p.amount),0) total,
+                       count(*)-count(p.amount) missing,
+                       round(100.0*count(*)/nullif(max(count(*)) over(partition by grouping(planned_year)),0)) width
+                """ + filter + " group by grouping sets ((planned_year),()) order by overall desc, planned_year", bind);
+        var summary = new LinkedHashMap<>(aggregates.getFirst());
+        summary.keySet().removeAll(List.of("overall","planned_year","width"));
+        var years = new ArrayList<Map<String,Object>>();
+        for(var group : aggregates.subList(1,aggregates.size())){
+            Map<String,Object> row=new LinkedHashMap<>();
+            row.put("planned_year",group.get("planned_year"));
+            row.put("quantity",group.get("positions"));
+            row.put("width",group.get("width"));
+            years.add(row);
+        }
         var coverage = db.queryForMap("""
                 select count(*) filter(where not a.stale) plans, count(*) filter(where a.stale) outdated,
                        to_char(max(v.fetched) at time zone 'Europe/Moscow','DD.MM.YYYY HH24:MI') loaded,

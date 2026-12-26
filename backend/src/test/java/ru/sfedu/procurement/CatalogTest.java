@@ -30,4 +30,22 @@ class CatalogTest extends SchemaTest {
         assertThrows(IllegalArgumentException.class, () -> catalog.search(Map.of("minAmount","3","maxAmount","2")));
         assertThrows(IllegalArgumentException.class, () -> catalog.search(Map.of("sort","abc")));
     }
+
+    /** При равной цене страницы разделяет id. Две классификации не удваивают сумму. */
+    @Test void stablePages() {
+        jdbc.execute("""
+          insert into position(plan_number,version,ikz,number,title,planned_year,amount,kind,basis)
+          select plan_number,version,lpad(i::text,36,'0'),i::text,'Съёмка объекта',2027,
+            case when i<>26 then 500 end,'ordinary','тест' from position cross join generate_series(2,26) i
+          """);
+        var first=catalog.search(Map.of("sort","amountDesc"));
+        assertTrue(first.next());
+        assertEquals(25,first.rows().size());
+        assertEquals(1L,first.summary().get("missing"));
+        assertEquals(26L,catalog.search(Map.of("sort","amountDesc","page","2")).rows().getFirst().get("id"));
+        assertEquals(25L,catalog.search(Map.of("q","съемка")).summary().get("positions"));
+        assertEquals(1L,catalog.search(Map.of("exclude","СЪЕМКА")).summary().get("positions"));
+        jdbc.update("update plan set stale=true");
+        assertTrue(catalog.search(Map.of()).rows().isEmpty());
+    }
 }
