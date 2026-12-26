@@ -1,0 +1,54 @@
+# Автономный показ MVP 2.0
+
+## Подготовка
+
+Проверено в PowerShell 7.6, Docker Desktop с Compose 5.5.1. Для сборки нужны доступ к реестрам образов, Maven, npm и PyPI. После сборки приложение и учебные данные работают локально. Выполняйте из корня проекта. Для повторного показа с нуля задайте новое имя проекта и свободный порт, не подключайте существующий том.
+
+```powershell
+New-Item -ItemType Directory -Force data/pilot/import,data/pilot/snapshots | Out-Null
+if (!(Test-Path data/pilot.env)) {
+  Get-Content .env.example | ForEach-Object {
+    if ($_ -match "_PASSWORD=$") { $_ + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) } else { $_ }
+  } | Set-Content data/pilot.env
+}
+$env:PILOT_PORT = '18082'
+$env:PILOT_DB = 'procurement_demo'
+$pilot = @('compose','--env-file','data/pilot.env','-p','procurement-show','-f','compose.yaml','-f','compose.pilot.yaml')
+docker @pilot --profile demo config --quiet
+docker @pilot --profile import build app collector
+docker @pilot up -d --wait --no-build --pull never app
+docker @pilot --profile demo run --rm --no-deps demo baseline
+```
+
+Маркер создаётся при инициализации отдельной базы procurement_demo. Драйвер проверяет имя, метку и состав планов. Он читает синтетическую пару из тестовых ресурсов и передаёт её через тот же вход, что сборщик. Ссылки учебных позиций не удостоверяют существование реальной закупки.
+
+## Пять минут для аналитика
+
+1. Откройте [каталог](http://127.0.0.1:18082/). В нём 100 позиций. В разделе «Загрузки» показан подтверждённый год плана 2027.
+2. Откройте учебного заказчика и выберите «Следить за заказчиком». Назовите правило, проверьте 100 совпадений, сохраните. Создайте вторую подписку по направлению «Схемы и программы». Оставьте стандартные события. Входящие пока пусты.
+3. В том же окне PowerShell выполните `docker @pilot --profile demo run --rm --no-deps demo revision`.
+4. Проверьте 102 позиции и три события. У первой строки сумма меняется со 100 до 200 рублей, платёж переносится с 2027 на 2028 год. Две новые позиции дают два сообщения. У работы по схемам и ГИС два основания.
+5. Откройте макет MAX, отметьте сообщение прочитанным. Сохраните позицию в избранное и вернитесь к фильтрам. Повтор revision возвращает duplicate и сохраняет число сообщений.
+
+Для повторного запуска после остановки используйте `docker @pilot up -d --wait --no-build --pull never app`. Не запускайте baseline повторно после revision. В конце закройте окно PowerShell или удалите переменные PILOT_DB и PILOT_PORT из текущей сессии.
+
+## Проверки разработчика
+
+Для Java нужен JDK 21 или совместимый JDK, для интерфейса использовался Node 22.13.1. Запустите Docker Desktop. Браузер Chromium должен быть установлен для Playwright. Можно указать локальный исполняемый файл через PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.
+
+```powershell
+backend/mvnw.cmd -f backend/pom.xml clean verify
+npm --prefix frontend ci
+npm --prefix frontend test
+npm --prefix frontend run build
+npm --prefix frontend run test:e2e
+docker run --rm --network none --entrypoint python procurement-show-collector -m pytest -q -p no:cacheprovider
+```
+
+Тесты Java используют временную PostgreSQL Testcontainers. Тесты интерфейса читают порт PILOT_PORT, по умолчанию 18080. Изменяющие сценарии тестов запускаются только на 18081 с отдельным томом, до и после подачи второй версии с UI_PHASE=baseline и UI_PHASE=revision соответственно. Не включайте эту переменную на архивной выборке.
+
+## Как повторить измерения
+
+Для браузера подготовьте отдельный чистый проект procurement-bench на порту 18083 теми же командами, заменив baseline на catalog. Выполните `npm --prefix frontend run performance`. Для уведомлений запустите `backend/mvnw.cmd -f backend/pom.xml "-Dtest=PilotPerformanceTest#visibleOverHttp" test`. Первый результат записывается отдельно. p95 берётся как 19-е из 20 упорядоченных значений.
+
+На Ryzen 5 5600H при 7,44 ГиБ памяти Docker каталог из 1 000 строк открылся в Chromium за 369 мс при первом переходе, p95 составил 150 мс, максимум после прогрева 183 мс. При 100 правилах и переходе со 100 на 102 строки задержка до видимости двух сообщений через HTTP составила 670 мс на первом прогоне, p95 711 мс, максимум после прогрева 925 мс. Эти величины зависят от компьютера. Интервал до следующей проверки источника и время получения документа в замер не входят.

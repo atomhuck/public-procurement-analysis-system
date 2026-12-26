@@ -2,6 +2,7 @@ package ru.sfedu.procurement.web;
 
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.*;
 import org.springframework.web.bind.annotation.*;
 import ru.sfedu.procurement.notifications.MessagePreview;
 
@@ -18,6 +19,9 @@ public class NotificationsController {
            (select status from delivery where notification_id=n.id and channel='MAX' order by attempt desc limit 1) max_status
         from notification n join position_event e on e.id=n.event_id join position_facts p on p.id=n.position_id
         """;
+    // Обработчик может зафиксировать сообщение между чтением страницы и подсчётом.
+    // Оба запроса должны видеть одну и ту же версию входящих.
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     @GetMapping public Map<String,Object> list(@RequestParam(defaultValue="false") boolean unreadOnly,
             @RequestParam(required=false) String type,@RequestParam(defaultValue="1") int page) {
         if(type!=null && !Set.of("ADDED","FIRST_SEEN","CHANGED","CANCELLED","RETURNED").contains(type))

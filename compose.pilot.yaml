@@ -3,30 +3,49 @@ name: procurement-pilot
 services:
   db:
     environment:
-      POSTGRES_DB: procurement_pilot
+      POSTGRES_DB: ${PILOT_DB:-procurement_pilot}
+    volumes:
+      - ./tests/demo/marker.sh:/opt/procurement/demo-marker.sh:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "procurement_pilot", "-h", "127.0.0.1"]
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "${PILOT_DB:-procurement_pilot}", "-h", "127.0.0.1"]
   roles:
     environment:
-      POSTGRES_DB: procurement_pilot
+      POSTGRES_DB: ${PILOT_DB:-procurement_pilot}
   migrate:
     environment:
-      DB_URL: jdbc:postgresql://db:5432/procurement_pilot
+      DB_URL: jdbc:postgresql://db:5432/${PILOT_DB:-procurement_pilot}
   app:
     networks: [default, loopback]
     ports: !override
       - "127.0.0.1:${PILOT_PORT:-18080}:8080"
     environment:
-      DB_URL: jdbc:postgresql://db:5432/procurement_pilot
+      DB_URL: jdbc:postgresql://db:5432/${PILOT_DB:-procurement_pilot}
   collector: &offline
     environment:
       PILOT_OFFLINE: "1"
-      PGDATABASE: procurement_pilot
+      PGDATABASE: ${PILOT_DB:-procurement_pilot}
     volumes: !override
       - ./data/pilot/import:/imports:ro
       - ./data/pilot/snapshots:/snapshots
   schedule:
     <<: *offline
+  demo:
+    profiles: [demo]
+    image: ${COMPOSE_PROJECT_NAME}-collector
+    pull_policy: never
+    entrypoint: ["python", "/demo/driver.py"]
+    environment:
+      PGHOST: db
+      PGUSER: eis_writer
+      PGDATABASE: ${PILOT_DB:-procurement_pilot}
+      PGPASSWORD: ${WRITER_PASSWORD}
+      PYTHONPATH: /work
+    volumes:
+      - ./tests/demo:/demo:ro
+      - ./backend/src/test/resources/snapshots:/fixtures:ro
+    depends_on:
+      app:
+        condition: service_healthy
 networks:
   loopback:
     driver_opts:
