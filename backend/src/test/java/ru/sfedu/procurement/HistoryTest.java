@@ -38,6 +38,28 @@ class HistoryTest extends EquivalenceTest {
         assertEquals(2,app.queryForObject("select count(*) from position_event where type='FIRST_SEEN'",Integer.class));
     }
 
+    /** A05. Замена нескольких ИКЗ разом не переносит закладку на похожую строку. */
+    @Test void ambiguousReplacementKeepsOriginalFavorite() throws Exception {
+        worker = new InboxWorker(app, tx, new AcceptRevision(app, List.of(new HistoryService(app, List.of()))));
+        assertEquals("applied", send(packet(0, true)));
+        var favorites = new FavoritesController(app);
+        var original = app.queryForMap("select id,track_id from position where number='0001'");
+        long id = (long) original.get("id");
+        favorites.save((long) original.get("track_id"), new FavoritesController.Original(id));
+        var next = packet(1, true);
+        for (int i = 0; i < 2; i++) {
+            var row = (com.fasterxml.jackson.databind.node.ObjectNode) next.at("/snapshot/positions/" + i);
+            row.put("ikz", Integer.toString(8 + i).repeat(36));
+        }
+        assertEquals("applied", send(next));
+        var saved = (Map<?, ?>) ((List<?>) favorites.list()).getFirst();
+        assertEquals(Long.toString(id), saved.get("originalPositionId"));
+        assertEquals("review", saved.get("state"));
+        assertNull(saved.get("positionId"));
+        assertEquals(0, app.queryForObject(
+                "select count(*) from position_event where type in ('CANCELLED', 'ADDED')", Integer.class));
+    }
+
     @Test void absenceAndAmbiguity() {
         Map<String,Object> old=Map.of("ikz","1","kind","ordinary","track_id",1L,"version",0);
         Map<String,Object> next=Map.of("ikz","2","kind","ordinary");

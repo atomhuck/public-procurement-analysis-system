@@ -21,6 +21,29 @@ class ImportCoverageTest extends EquivalenceTest {
         assertEquals("building",coverage.getLast().get("state"));
     }
 
+    /** A11. Один успешно принятый документ ещё не доказывает полноту обхода. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "file", "plan", "limited", "repeat", "timeout", "unknownFound", "wrongTotal"
+    })
+    void incompleteRunNeverClosesScope(String scenario) throws Exception {
+        assertEquals("applied", send(packet(0, true)));
+        var end = packet(0, false).put("type", "scopeClosed").put("found", 1)
+                .put("pages", 1).put("limited", false).put("exhausted", true);
+        switch (scenario) {
+            case "file", "plan" -> writer.update("update import_run set mode=? where id=?", scenario, run);
+            case "limited" -> end.put("limited", true);
+            case "repeat" -> end.put("warning", "Повтор страницы");
+            case "timeout" -> end.put("exhausted", false);
+            case "unknownFound" -> end.remove("found");
+            case "wrongTotal" -> end.put("expected", 2);
+            default -> fail(scenario);
+        }
+        assertEquals("partial", send(end));
+        assertEquals("building", new ImportsApiController(app, null).coverage().getFirst().get("state"));
+        assertFalse(app.queryForObject("select complete from import_scope where run_id=?", Boolean.class, run));
+    }
+
     @Test void slotAndDateSurvive() {
         writer.update("update source_state set next_allowed=now()+interval '60 seconds'");
         writer.update("update source_state set next_allowed=now(),blocked=false");
