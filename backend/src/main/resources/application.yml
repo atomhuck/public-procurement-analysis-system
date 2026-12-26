@@ -5,8 +5,6 @@ spring:
     password: ${APP_PASSWORD}
   flyway:
     enabled: false
-  thymeleaf:
-    cache: true
 server:
   error:
     include-message: never

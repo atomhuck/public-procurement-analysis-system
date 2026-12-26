@@ -11,18 +11,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class AcceptanceTest extends CatalogTest {
     @Test void catalogAndBoundaries() throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new CatalogController(catalog, new ProfileRules())).build();
-        var request = mvc.perform(get("/").param("profile","schemes").param("okpdPrefix","71.")
+        var mvc=MockMvcBuilders.standaloneSetup(
+                new ru.sfedu.procurement.web.CatalogApiController(catalog,new ProfileRules()),
+                new ru.sfedu.procurement.web.SpaController())
+                .setControllerAdvice(new ru.sfedu.procurement.web.ApiErrors()).build();
+        mvc.perform(get("/api/v1/catalog").param("profile","schemes").param("okpdPrefix","71.")
                         .param("year","2027").param("q","РАЗРАБОТКА"))
-                .andExpect(status().isOk()).andExpect(view().name("catalog"))
-                .andReturn().getModelAndView();
-        assertNotNull(request);
-        var result = (CatalogRepository.Result) request.getModel().get("result");
-        assertEquals(1L,result.summary().get("positions"));
-        assertEquals("500.00",result.summary().get("total").toString());
-        assertEquals("https://zakupki.gov.ru/",result.rows().getFirst().get("print_url"));
-        assertTrue(result.rows().getFirst().get("reasons").toString().contains("Схемы и программы"));
-        mvc.perform(get("/").param("year","abc")).andExpect(model().attributeExists("error"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.summary.positions").value(1))
+                .andExpect(jsonPath("$.summary.total").value("500.00"))
+                .andExpect(jsonPath("$.items[0].printUrl").value("https://zakupki.gov.ru/"))
+                .andExpect(jsonPath("$.items[0].reasons").value(org.hamcrest.Matchers.containsString("Схемы и программы")));
+        mvc.perform(get("/api/v1/catalog").param("year","abc")).andExpect(status().isBadRequest());
+        mvc.perform(get("/imports/13")).andExpect(forwardedUrl("/index.html"));
     }
 
     @Test void thousandRowsAfterWarmup() {

@@ -10,7 +10,10 @@ x-db-admin: &db-admin
 # Два режима одного приложения. Пустой и рабочий стенды используют разные теги.
 x-backend: &backend
   image: ${COMPOSE_PROJECT_NAME}-app
-  build: ./backend
+  build:
+    context: ./backend
+    additional_contexts:
+      frontend: ./frontend
   pull_policy: never
 
 services:
