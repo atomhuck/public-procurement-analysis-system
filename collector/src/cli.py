@@ -127,7 +127,8 @@ def finish(db, run, year, stats):
     """Частичный обход не повышает готовность и сохраняет причину."""
     if signal(db, run, year, "scopeClosed", **stats) != "closed":
         message = f"{year} · " + stats.get("warning", "Охват не подтверждён")
-        db.execute("update import_run set discovery_warning=concat_ws(' / ',discovery_warning,%s) where id=%s",
+        # concat_ws принимает variadic "any". Для параметра psycopg тип нужен уже при разборе SQL.
+        db.execute("update import_run set discovery_warning=concat_ws(' / ',discovery_warning,%s::text) where id=%s",
                    (message, run))
 
 
