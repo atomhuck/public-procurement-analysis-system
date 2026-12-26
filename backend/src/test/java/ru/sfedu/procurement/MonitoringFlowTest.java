@@ -5,6 +5,24 @@ import ru.sfedu.procurement.web.NotificationsController;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MonitoringFlowTest extends NotificationTest {
+    /** Записываем квитанции локально. Новая попытка не должна скрывать письмо. */
+    @Test void maxFailureDoesNotChangeInbox() throws Exception {
+        baseline(true, false);
+        assertEquals("applied", send(packet(1, true)));
+        var api = new NotificationsController(app);
+        long id = app.queryForObject("select min(id) from notification", Long.class);
+        assertEquals("disabled", api.one(id).get("maxStatus"));
+        int attempt = 1;
+        for (String status : java.util.List.of("simulated", "failed", "uncertain")) {
+            app.update("insert into delivery values (?, 'MAX', ?, ?)", id, ++attempt, status);
+            assertEquals(status, api.one(id).get("maxStatus"));
+            assertEquals(2L, api.list(true, null, 1).get("unread"));
+            assertFalse(catalog.search(java.util.Map.of()).rows().isEmpty());
+        }
+        api.mark(id, new NotificationsController.Read(true));
+        assertEquals(1L, api.list(true, null, 1).get("unread"));
+    }
+
     @Test void bothSourcesAndRollback() throws Exception {
         for(boolean html:new boolean[]{true,false}) {
             setup();

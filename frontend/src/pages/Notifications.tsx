@@ -17,7 +17,19 @@ type Message = {
   plannedYear: number
   published: string
   preview: string
+  maxStatus: string | null
   reasons: { subscriptionId: string; name: string; revision: number; side: string }[]
+}
+
+// Макет и локальное прочтение доступны независимо от результата последней попытки.
+function MaxStatus({ status }: { status: Message['maxStatus'] }) {
+  const labels: Record<string, string> = {
+    disabled: 'Отправка выключена',
+    simulated: 'Пробный запуск без отправки',
+    failed: 'Ошибка отправки. Сообщение сохранено во входящих',
+    uncertain: 'Доставка не подтверждена. Автоматического повтора не будет',
+  }
+  return <p>MAX · {labels[status ?? ''] ?? 'Нет данных о доставке'}</p>
 }
 
 export default function Notifications() {
@@ -46,6 +58,7 @@ export default function Notifications() {
               <p>
                 {n.customerName} · {money(n.amount)}
               </p>
+              <MaxStatus status={n.maxStatus} />
               <small>{n.reasons.map((r) => r.name).join(' · ')}</small>
             </article>
           ))}
@@ -103,6 +116,7 @@ export function MessageCard() {
       </article>
       <div className="panel">
         <h2>Макет MAX</h2>
+        <MaxStatus status={n.maxStatus} />
         <pre>{n.preview}</pre>
       </div>
     </>
