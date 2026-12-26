@@ -25,7 +25,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('read', onRead)
   }, [])
   useEffect(() => {
-    window.scrollTo(0, 0)
+    if (url.pathname !== '/' || !document.activeElement?.classList.contains('strong')) window.scrollTo(0, 0)
   }, [url])
   return (
     <div className="layout">

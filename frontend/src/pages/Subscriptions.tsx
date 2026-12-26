@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Title, State, Back } from '../App'
 import { api, useApi, money, type Filters, type Position } from '../api/client'
-import { Profiles } from './Catalog'
+import { Profiles } from '../components/CatalogFilters'
 import { types } from './Changes'
 
 type Rule = {

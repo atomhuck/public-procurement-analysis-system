@@ -14,7 +14,7 @@ for (const width of [390, 1366])
     await expect(page.locator('.metrics')).toBeVisible()
     await page.getByLabel('Предмет закупки').focus()
     await page.keyboard.press('Tab')
-    await expect(page.locator('select[name=profile]')).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Найти', exact: true })).toBeFocused()
     if (await page.locator('.strong').count()) {
       await page.getByRole('article').first().getByRole('link').first().click()
       await expect(page.getByText('ИКЗ ', { exact: false }).first()).toBeVisible()

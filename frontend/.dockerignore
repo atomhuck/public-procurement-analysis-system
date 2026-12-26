@@ -5,3 +5,6 @@
 !index.html
 !src/
 !src/**
+!tests/
+tests/*
+!tests/measure.ts
