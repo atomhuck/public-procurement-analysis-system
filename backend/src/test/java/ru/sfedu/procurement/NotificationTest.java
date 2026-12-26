@@ -27,6 +27,25 @@ public class NotificationTest extends SubscriptionTest {
         assertEquals(0,count());
     }
     protected int count() {return app.queryForObject("select count(*) from notification",Integer.class);}
+    /** Два основания сохраняют одно сообщение. Повтор PUT не меняет момент прочтения. */
+    @Test void unreadMessages() throws Exception {
+        baseline(true,true);
+        send(packet(1,false));
+        var api = new ru.sfedu.procurement.web.NotificationsController(app);
+        long id = app.queryForObject("select min(id) from notification",Long.class);
+        assertNull(api.one(id).get("readAt"));
+        assertEquals(Map.of("unread",3L),api.unreadCount());
+        var read = new ru.sfedu.procurement.web.NotificationsController.Read(true);
+        assertEquals(api.mark(id,read),api.mark(id,read));
+        assertEquals(2L,api.unreadCount().get("unread"));
+        api.mark(id,new ru.sfedu.procurement.web.NotificationsController.Read(false));
+        assertEquals(api.list(true,null,1).get("unread"),api.unreadCount().get("unread"));
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(api).build()
+            .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                "/api/v1/notifications/unread-count"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+    }
+
     @Test void reasonsSurvive() throws Exception {
         baseline(true,true);
         assertEquals("applied",send(packet(1,false)));

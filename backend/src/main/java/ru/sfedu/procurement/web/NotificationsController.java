@@ -30,9 +30,16 @@ public class NotificationsController {
             where (not ? or n.read_at is null) and (?::text is null or e.type=?)
             order by e.detected desc,n.id desc limit 26 offset ?
             """,unreadOnly,type,type,Rows.offset(page)),page));
-        out.put("unread",db.queryForObject("select count(*) from notification where read_at is null",Long.class));
+        out.putAll(unreadCount());
         return out;
     }
+    /** Основания и попытки доставки не участвуют в подсчёте. */
+    @GetMapping("/unread-count")
+    public Map<String,Long> unreadCount() {
+        return Map.of("unread",db.queryForObject(
+            "select count(*) from notification where read_at is null",Long.class));
+    }
+
     @GetMapping("/{id}") public Map<String,Object> one(@PathVariable long id) {
         var n=Rows.one(db.queryForMap(QUERY+" where n.id=?",id));
         n.put("preview",MessagePreview.text(n));
