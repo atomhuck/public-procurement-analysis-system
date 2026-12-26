@@ -6,20 +6,22 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run src",
     "test:e2e": "playwright test tests/monitoring.spec.ts",
-    "performance": "playwright test tests/performance.spec.ts"
+    "performance": "playwright test tests/performance.spec.ts",
+    "performance:21": "playwright test tests/performance21.spec.ts",
+    "test:21": "playwright test tests/.*21.spec.ts --grep-invert Измерения"
   },
   "dependencies": {
+    "lucide-react": "^0.555.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.9.4",
-    "lucide-react": "^0.555.0"
+    "react-router-dom": "^7.9.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "typescript": "~5.9.3",
     "vite": "^6.4.1",
-    "vitest": "^3.2.6",
-    "@playwright/test": "^1.58.0"
+    "vitest": "^3.2.6"
   }
 }
