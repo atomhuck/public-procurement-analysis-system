@@ -2,7 +2,7 @@
 
 MVP 2.0 для поиска инженерных работ по позициям планов-графиков 44-ФЗ. Источник — [публичная ЕИС](https://zakupki.gov.ru/epz/orderplan/search/results.html), регион **заказчика** — Ростовская область. План может измениться. Стадия извещения и факт заключения контракта не проверяются.
 
-[Архитектура](docs/architecture.md) · [REST API](docs/api.md) · [Обновление и восстановление](docs/recovery.md) · [Показ и проверки](docs/demo.md)
+[Архитектура](docs/architecture.md) · [REST API](docs/api.md) · [Обновление и восстановление](docs/recovery.md) · [Показ и проверки](docs/demo.md) · [Результаты приёмки MVP 2.0](docs/acceptance.md)
 
 ## Первый запуск
 

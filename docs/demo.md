@@ -45,7 +45,7 @@ npm --prefix frontend run test:e2e
 docker run --rm --network none --entrypoint python procurement-show-collector -m pytest -q -p no:cacheprovider
 ```
 
-Тесты Java используют временную PostgreSQL Testcontainers. Тесты интерфейса читают порт PILOT_PORT, по умолчанию 18080. Изменяющие сценарии тестов запускаются только на 18081 с отдельным томом, до и после подачи второй версии с UI_PHASE=baseline и UI_PHASE=revision соответственно. Не включайте эту переменную на архивной выборке.
+Тесты Java используют временную PostgreSQL Testcontainers. Тесты интерфейса читают порт PILOT_PORT, по умолчанию 18080. Изменяющие сценарии monitoring.spec.ts запускаются только на 18081 с отдельным томом, до и после подачи второй версии с UI_PHASE=baseline и UI_PHASE=revision соответственно. Не включайте эту переменную на архивной выборке.
 
 ## Как повторить измерения
 
@@ -54,3 +54,39 @@ docker run --rm --network none --entrypoint python procurement-show-collector -m
 На Ryzen 5 5600H при 7,44 ГиБ памяти Docker каталог из 1 000 строк открылся в Chromium за 369 мс при первом переходе, p95 составил 150 мс, максимум после прогрева 183 мс. При 100 правилах и переходе со 100 на 102 строки задержка до видимости двух сообщений через HTTP составила 670 мс на первом прогоне, p95 711 мс, максимум после прогрева 925 мс. Эти величины зависят от компьютера. Интервал до следующей проверки источника и время получения документа в замер не входят.
 
 Повторная проверка с V11 во время параллельной сборки дала 937 мс на первом запросе, p95 1 011 мс и максимум 1 096 мс для входящих. Все 20 повторов уложились в 10 секунд.
+
+## Повтор сквозной приёмки
+
+Для A02 запустите Java-проверки из раздела выше. Тест independentDatabases создаёт вторую базу внутри Testcontainers и удаляет её после сравнения. Чтобы отдельно проверить соответствие JSON результату разбора HTML, смонтируйте контрольные снимки по пути /backend/src/test/resources/snapshots. В примере ниже запускайте команды из корня проекта после подготовки data/pilot.env.
+
+Для A10, A12 и A13 нужны три чистых тома и свободные порты. Тесты изменяют данные только на учебных стендах. При повторном прогоне сохраните прежние тома отдельно. Блок останавливается, если имена уже заняты. Для нового прогона можно использовать отдельный контекст Docker.
+
+```powershell
+$env:PILOT_DB = 'procurement_demo'
+foreach ($width in 390,1366,1000) {
+  $project = "procurement-qa$width"
+  $env:PILOT_PORT = @{390='18081';1366='18084';1000='18083'}[$width]
+  if ((docker volume ls -q) -contains "${project}_pgdata") { throw "Занят том проекта $project" }
+  $qa = @('compose','--env-file','data/pilot.env','-p',$project,'-f','compose.yaml','-f','compose.pilot.yaml')
+  docker @qa --profile import build app collector
+  if ($LASTEXITCODE) { throw 'Ошибка сборки' }
+  docker @qa up -d --wait app
+  if ($LASTEXITCODE) { throw 'Ошибка запуска' }
+}
+docker @qa --profile demo run --rm --no-deps demo catalog
+docker @qa --profile import run --rm --no-deps -v ./backend/src/test/resources/snapshots:/backend/src/test/resources/snapshots:ro --entrypoint python collector -m pytest -q -p no:cacheprovider
+./tests/demo/check_requests.ps1
+npm --prefix frontend run performance
+Push-Location frontend
+try {
+  ./node_modules/.bin/playwright.cmd test tests/demo.spec.ts
+  if ($LASTEXITCODE) { throw 'Сбой сквозной демонстрации' }
+  ./node_modules/.bin/playwright.cmd test tests/max.spec.ts
+} finally {
+  Pop-Location
+}
+```
+
+Программа check_requests.ps1 сравнивает URL до и после записи 100 правил. Драйвер подменяет сетевые ответы и публикацию, сохраняет штатный разбор реестра, планирование запросов и проверку версии по БД. Сами учебные правила остаются на томе qa1000. Playwright загружает обе редакции на остальных двух стендах и перезапускает только их приложения.
+
+Для A01 и A14 выполните [восстановление](recovery.md) на новом томе с именем проекта procurement-qacopy, базой procurement_pilot и портом 18085. Сначала задайте эти параметры вместо значений из предыдущего блока. После миграции выполните `python -X utf8 tests/demo/check_archive.py`. Тест ожидает конкретный архив от 25.12.2026. Сравнение предпросмотра обращается к API с токеном текущей сессии и не создаёт правил. У других архивов ожидаемые показатели будут отличаться.
