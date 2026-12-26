@@ -25,7 +25,11 @@ test('Измерения L и J', async ({ page, request, baseURL }) => {
     ...queries.map((q) => '/?' + q),
     ...(base ? ['/imports/1'] : journal.map((q) => '/imports/1' + (q ? '?tab=' + q : ''))),
   ]
-  for (const path of process.env.QA_CATALOG ? paths.slice(0, queries.length) : paths) {
+  for (const path of process.env.QA_CATALOG
+    ? paths.slice(0, queries.length)
+    : process.env.QA_JOURNAL
+      ? paths.slice(queries.length)
+      : paths) {
     const imports = path.startsWith('/imports')
     const tab = path.includes('tab=')
     const elapsed: number[] = []

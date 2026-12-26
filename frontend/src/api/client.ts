@@ -68,18 +68,31 @@ export type ReadFailure = { message: string; retry: () => void }
 /** Путь отделяет разные выборки. При фоновом обновлении можно оставить последний снимок. */
 export function useApi<T>(path: string, revision = 0, keep = false) {
   const [attempt, retry] = useState(0)
-  const [state, set] = useState<{ path: string; data?: T; error?: ReadFailure; received?: number }>({ path })
+  const [state, set] = useState<{
+    path: string
+    data?: T
+    error?: ReadFailure
+    received?: number
+    loading?: boolean
+  }>({ path })
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
-    set((old) => (keep && old.path === path ? { ...old, error: undefined } : { path }))
+    set((old) =>
+      keep && old.path === path ? { ...old, error: undefined, loading: true } : { path, loading: true },
+    )
     api<T>(path, 'GET', undefined, {}, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) set({ path, data, received: Date.now() })
       })
       .catch((e) => {
         if (!controller.signal.aborted)
-          set((old) => ({ ...old, path, error: { message: e.message, retry: () => retry((v) => v + 1) } }))
+          set((old) => ({
+            ...old,
+            path,
+            loading: false,
+            error: { message: e.message, retry: () => retry((v) => v + 1) },
+          }))
       })
     return () => controller.abort()
   }, [path, revision, attempt, keep])
