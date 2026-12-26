@@ -6,7 +6,7 @@ from pathlib import Path
 import json
 import sys
 import psycopg
-from src.repository import send, signal
+from src.repository import send
 from uuid import uuid4
 
 
@@ -40,7 +40,9 @@ def submit(db, mode):
         result, reason = send(db, body)
         if result not in ("applied", "duplicate"):
             raise ValueError(reason)
-        end = signal(db, run, 2027, "scopeClosed", found=1, expected=1, pages=1, exhausted=True, limited=False)
+        # Учебный набор не выдаём за два обхода реестра ЕИС.
+        end, _ = send(db, dict(body, deliveryId=str(uuid4()), type="scopeClosed",
+                                found=1, expected=1, pages=1, exhausted=True, limited=False))
         if end != "closed":
             raise ValueError("Охват не подтверждён")
         print(result, len(doc["positions"]), end)

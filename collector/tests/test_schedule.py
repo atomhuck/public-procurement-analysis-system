@@ -10,7 +10,10 @@ def test_three_days_and_restart():
     db = Mock()
 
     def query(sql, params=()):
+        if "pg_try_advisory_lock" in sql:
+            return Mock(fetchone=lambda: (True,))
         if "insert into schedule_run" in sql:
+            assert "on conflict(job,local_day)" in sql
             date = params[0]
             inserted = date not in seen
             seen.add(date)

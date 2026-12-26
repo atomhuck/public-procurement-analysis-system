@@ -41,6 +41,12 @@ public class ImportsApiController {
             select s.*,(select count(*) from intake_state i where i.run_id=s.run_id and i.plan_year=s.plan_year
               and i.status in ('pending','retry')) pending from import_scope s where run_id=? order by plan_year desc
             """,id)));
+        // Во время обхода итог года ещё не записан. Показываем каждый проход отдельно.
+        run.put("registry", Rows.list(db.queryForList("""
+            select g.*,(select count(*) from import_item i where i.run_id=g.run_id
+                and i.plan_year=g.plan_year) processed
+            from registry_progress g where run_id=? order by plan_year desc,pass
+            """, id)));
         run.put("documents",Rows.list(db.queryForList("""
             select i.id,i.plan_number,i.version,i.plan_year,i.outcome,i.note,i.ordinary,i.special,i.unknown,
                    i.cancelled,case when d.payload->>'source'='demo' then 'demo'

@@ -40,6 +40,7 @@ type Receipt = {
   failures: number
 }
 type Detail = Run & {
+  registry?: (Run & { pass: number; minimum: number | null; planYear: number; warning: string | null })[]
   receipts: Receipt[]
   scopes: Scope[]
   documents: {
@@ -162,6 +163,16 @@ export function ImportCard() {
       <p>
         {r.note} {r.discoveryWarning}
       </p>
+      {r.registry?.map((g) => (
+        <article className="panel" key={g.planYear + '-' + g.pass}>
+          <h2>{g.planYear} · {g.pass === 1 ? 'Поиск планов' : 'Повторная сверка'}</h2>
+          <p>Страниц {g.pages} · Уникальных планов {g.found} · ЕИС{' '}
+            {g.expected ?? (g.minimum ? 'не менее ' + g.minimum : 'нет точного числа')}
+          </p>
+          {g.pass === 1 && <p>Обработано документов за год · {g.processed}</p>}
+          {g.warning && <p>{g.warning}</p>}
+        </article>
+      ))}
       {r.scopes.map((s) => (
         <article className="panel" key={s.planYear}>
           <h2>

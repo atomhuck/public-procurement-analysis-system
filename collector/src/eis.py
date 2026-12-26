@@ -87,6 +87,12 @@ def search_url(year=None, page=1, number=""):
     return REGISTRY + "?" + urlencode(params)
 
 
+def empty_result(soup):
+    """Только явный ответ реестра, а не произвольная пустая страница."""
+    return any(soup.find(string=lambda t: t and t.strip() == msg)
+               for msg in ("Поиск не дал результатов", "По вашему запросу ничего не найдено"))
+
+
 def extract_cards(html: str) -> list[dict]:
     """Связываем номер и версию с печатной ссылкой из той же строки реестра."""
     soup = BeautifulSoup(html, "lxml")
@@ -107,14 +113,16 @@ def extract_cards(html: str) -> list[dict]:
         if not re.fullmatch(r"\d{18}", number) or number not in card["href"]:
             continue
         date = re.search(r"(?:Обновлено|Размещено) (\d\d\.\d\d\.\d{4}) Вложения", text)
+        placed = re.search(r"Размещено (\d\d\.\d\d\.\d{4})", text)
         version = int(meta["version"][0])
-        cards.append(dict(number=number, version=version, region="61",
+        cards.append(dict(placed=datetime.strptime(placed[1], "%d.%m.%Y").date().isoformat() if placed else None,
+                          number=number, version=version, region="61",
                           customer=" ".join(org.text.split()), year=int(year[1]),
                           org=parse_qs(urlsplit(org["href"]).query)["organizationCode"][0],
                           published=datetime.strptime(date[1], "%d.%m.%Y").date().isoformat() if date else None,
                           card=checked(urljoin(BASE, card["href"])) + f"&version={version}",
                           url=checked(urljoin(BASE, form["href"]))))
-    if not cards and "По вашему запросу ничего не найдено" not in soup.text:
+    if not cards and not empty_result(soup):
         raise ValueError("Вместо ожидаемой выдачи ЕИС получена неизвестная страница")
     return cards
 
@@ -123,62 +131,12 @@ def discover(page, db, run, args):
     if args.mode == "plan":
         rows = extract_cards(page_html(page, db, run, search_url(number=args.number), "План"))
         return [r for r in rows if r["number"] == args.number]
-    # У каждого года своя пагинация. Обрабатываем годы по очереди, чтобы
-    # ограниченный запуск по-прежнему мог охватить несколько лет.
-    pending = [(y, 1) for y in dict.fromkeys(args.years)]
-    found, seen, totals = {}, set(), {}
-    warnings = set()
-    # Отдельные свидетельства для каждого года. Общий предел не доказывает полноту.
-    args.coverage = {y: dict(pages=0, exhausted=False, confirmedEmpty=False) for y in args.years}
-    pages = 0
-    while pending and (args.max_pages is None or pages < args.max_pages):
-        year, index = pending.pop(0)
-        html = page_html(page, db, run, search_url(year, index), f"Реестр {year} · {index}")
-        rows = extract_cards(html)
-        soup = BeautifulSoup(html, "lxml")
-        total = soup.select_one(".search-results__total")
-        if total and "более" not in total.text.lower():
-            match = re.search(r"\d+", "".join(total.text.split()))
-            if match:
-                totals[year] = int(match[0])
-        stats = args.coverage[year]
-        stats["pages"] += 1
-        stats["confirmedEmpty"] = not rows and index == 1 and "По вашему запросу ничего не найдено" in soup.text
-        stats["exhausted"] = not soup.select_one(f'a[data-pagenumber="{index + 1}"]')
-        if not rows and index > 1:
-            stats["warning"] = "Неожиданно пустая страница"
-        signature = (year, tuple(sorted(r["number"] for r in rows)))
-        pages += 1
-        if signature in seen:
-            stats["warning"] = "Повтор страницы"
-            warnings.add(f"Повтор страницы за {year} год")
-        else:
-            seen.add(signature)
-            if len(rows) < len(soup.select(".search-registry-entry-block")):
-                stats["warning"] = "Не все карточки распознаны"
-                warnings.add(f"Не все карточки распознаны за {year} год")
-            for row in rows:
-                if row["year"] != year:
-                    stats["warning"] = "Год не совпал"
-                    warnings.add("Год карточки не совпал с фильтром")
-                    continue
-                prev = found.get(row["number"])
-                if not prev or prev["version"] < row["version"]:
-                    found[row["number"]] = row
-            if rows and soup.select_one(f'a[data-pagenumber="{index + 1}"]'):
-                pending.append((year, index + 1))
-            elif year in totals and sum(r["year"] == year for r in found.values()) != totals[year]:
-                warnings.add(f"Число планов за {year} отличается от счётчика ЕИС")
-        if db is not None:
-            db.execute("update import_run set pages=%s,found=%s where id=%s", (pages,len(found),run))
-        print(f"Год {year}, страница {index}, найдено уникальных планов: {len(found)}", flush=True)
-
-    for year, stats in args.coverage.items():
-        stats.update(found=sum(r["year"] == year for r in found.values()), expected=totals.get(year),
-                     limited=bool(args.max_pages or args.max_plans or getattr(args, "max_new", None)))
+    from .registry import scan
+    args.coverage = {}
+    args.used_pages = 0
+    cards = []
+    for year in args.years:
+        stats = args.coverage.setdefault(year, {})
+        cards.extend(scan(page, db, run, args, year, stats).values())
     priority = re.compile("администрац|строительств|архитектур|коммунальн|жкх|благоустрой", re.I)
-    cards = sorted(found.values(), key=lambda c: not priority.search(c["customer"]))[:args.max_plans]
-    if db is not None:
-        db.execute("update import_run set expected=%s,discovery_warning=%s where id=%s",
-                   (len(cards), "; ".join(sorted(warnings)) or None, run))
-    return cards
+    return sorted(cards, key=lambda c: not priority.search(c["customer"]))[:args.max_plans]

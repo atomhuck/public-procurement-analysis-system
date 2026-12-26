@@ -59,7 +59,20 @@ public record IntakeRepository(JdbcTemplate db) {
         int n=(int)counts.get("n"),found=b.path("found").asInt(-1),pages=b.path("pages").asInt();
         Integer expected=b.path("expected").isIntegralNumber()?b.get("expected").intValue():null;
         boolean limited=b.path("limited").asBoolean(true), exhausted=b.path("exhausted").asBoolean();
-        boolean full=db.queryForObject("select mode='discover' and status='running' from import_run where id=?",Boolean.class,run)
+        // Для реального реестра сверяем обе описи, включая каждую редакцию и результат её обработки.
+        boolean registry = "eis".equals(b.path("source").asText()) && "registry".equals(b.path("method").asText());
+        boolean verified = !registry || (b.path("verified").asBoolean() && db.queryForObject("""
+            select count(*)=2 and bool_and(finished and warning is null and found=?
+                and (minimum is null or minimum<=found) and (expected is null or expected=found))
+            from registry_progress where run_id=? and plan_year=?
+            """, Boolean.class, found, run, year) && db.queryForObject("""
+            with cards as (select * from registry_card where run_id=? and plan_year=?),
+                 items as (select * from import_item where run_id=? and plan_year=?)
+            select (select count(*) from cards)=2*? and not exists (
+                select from items i where (select count(*) from cards c
+                    where c.plan_number=i.plan_number and c.version=i.version)<>2)
+            """, Boolean.class, run, year, run, year, found));
+        boolean full=verified && db.queryForObject("select mode='discover' and status='running' from import_run where id=?",Boolean.class,run)
             && !limited && exhausted && pages>0 && !b.hasNonNull("warning") && found==n
             && n==(int)counts.get("unique_plans") && (expected==null || expected==n)
             && (n>0 || b.path("confirmedEmpty").asBoolean()) && (int)counts.get("errors")==0

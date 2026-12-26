@@ -1,5 +1,7 @@
 """Одноразовый сборщик. Сохранённый комплект можно проверить без сети."""
 import argparse
+import time
+from copy import copy
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -80,42 +82,86 @@ def cached(meta):
 
 def online(db, run, args):
     with browser() as page:
-        cards = discover(page, db, run, args)
-        downloaded = 0
-        for m in cards:
-            db.execute("update import_run set current_plan=%s where id=%s", (m["number"],run))
-            print(m["number"], "версия", m["version"], flush=True)
-            row = db.execute("""select current_version from known_plans where number=%s""",
-                             (m["number"],)).fetchone()
-            if row and row[0] is not None and row[0] >= m["version"]:
-                record(db, run, m, "skipped", "Редакция уже загружена")
-                continue
-            reuse = cached(m)
-            if not reuse and getattr(args, "max_new", None) and downloaded >= args.max_new:
-                break
-            if signal(db, run, m["year"], "revisionSeen", planNumber=m["number"], revision=m["version"]) != "observed":
-                raise ValueError("Наблюдение не подтверждено")
-            try:
-                if reuse:
-                    m, html = reuse
+        # Полный проход по приоритетному году завершается до начала большого архива.
+        full = args.mode == "discover" and hasattr(args, "years") and not any(
+            getattr(args, key, None) for key in ("max_new", "max_pages", "max_plans"))
+        if not full:
+            cards = discover(page, db, run, args)
+            process_cards(page, db, run, args, cards)
+            for year, stats in getattr(args, "coverage", {}).items():
+                finish(db, run, year, stats)
+            return None if cards else "Планы не найдены"
+
+        from .registry import scan
+        for year in args.years:
+            single = copy(args)
+            single.years = [year]
+            cards = discover(page, db, run, single)
+            stats = args.coverage[year] = single.coverage[year]
+            # Повторно обрабатываем сначала обновления известных планов.
+            known = dict(db.execute("select number,current_version from known_plans").fetchall())
+            cards.sort(key=lambda r: r["number"] not in known)
+            complete = process_cards(page, db, run, args, cards)
+            if not complete:
+                stats["limited"] = True
+                stats["warning"] = "Окно сбора завершено. Продолжение в следующем запуске"
+            elif not stats.get("warning"):
+                check = {}
+                again = scan(page, db, run, single, year, check, 2)
+                stats["pages"] += check["pages"]
+                if check.get("warning") or {r["number"]:r["version"] for r in cards} != {
+                        k:r["version"] for k,r in again.items()}:
+                    stats["warning"] = check.get("warning") or "При сверке изменился состав или редакции"
                 else:
-                    downloaded += 1
-                    html = page_html(page, db, run, m["url"], "Печатная форма")
-                    m["fetched"] = datetime.now(timezone.utc).isoformat()
-                    snapshot(m, html)
-                print(publish(db, run, m, html, args.mode), flush=True)
-            except Pending:
-                raise
-            except (TimeoutError, ValueError) as err:
-                record(db, run, m, "error", str(err))
+                    stats["verified"] = True
+            finish(db, run, year, stats)
+            if not complete:
+                break
+        if len(args.coverage) == len(args.years) and all(
+                s.get("expected") is not None for s in args.coverage.values()):
+            db.execute("update import_run set expected=%s where id=%s",
+                       (sum(s["expected"] for s in args.coverage.values()), run))
 
 
-    for year, stats in getattr(args, "coverage", {}).items():
-        if signal(db, run, year, "scopeClosed", **stats) != "closed":
-            db.execute("update import_run set discovery_warning=coalesce(discovery_warning,%s) where id=%s",
-                       ("Есть неполные годы", run))
-    if not cards:
-        return "Планы не найдены"
+def finish(db, run, year, stats):
+    """Частичный обход не повышает готовность и сохраняет причину."""
+    if signal(db, run, year, "scopeClosed", **stats) != "closed":
+        message = f"{year} · " + stats.get("warning", "Охват не подтверждён")
+        db.execute("update import_run set discovery_warning=concat_ws(' / ',discovery_warning,%s) where id=%s",
+                   (message, run))
+
+
+def process_cards(page, db, run, args, cards):
+    downloaded = 0
+    for m in cards:
+        if time.time() >= getattr(args, "deadline", float("inf")):
+            return False
+        db.execute("update import_run set current_plan=%s where id=%s", (m["number"],run))
+        print(m["number"], "версия", m["version"], flush=True)
+        row = db.execute("""select current_version from known_plans where number=%s""",
+                         (m["number"],)).fetchone()
+        if row and row[0] is not None and row[0] >= m["version"]:
+            record(db, run, m, "skipped", "Редакция уже загружена")
+            continue
+        reuse = cached(m)
+        if not reuse and getattr(args, "max_new", None) and downloaded >= args.max_new:
+            break
+        if signal(db, run, m["year"], "revisionSeen", planNumber=m["number"], revision=m["version"]) != "observed":
+            raise ValueError("Наблюдение не подтверждено")
+        try:
+            if reuse:
+                m, html = reuse
+            else:
+                downloaded += 1
+                html = page_html(page, db, run, m["url"], "Печатная форма")
+                m["fetched"] = datetime.now(timezone.utc).isoformat()
+                snapshot(m, html)
+            print(publish(db, run, m, html, args.mode), flush=True)
+        except Pending:
+            raise
+        except (TimeoutError, ValueError) as err:
+            record(db, run, m, "error", str(err))
+    return True
 
 
 def execute(db, args):
