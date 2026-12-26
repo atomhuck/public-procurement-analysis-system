@@ -43,8 +43,18 @@ public class ImportsApiController {
             """,id)));
         run.put("documents",Rows.list(db.queryForList("""
             select i.id,i.plan_number,i.version,i.plan_year,i.outcome,i.note,i.ordinary,i.special,i.unknown,
-                   i.cancelled,d.payload->>'source' provider,d.received,d.attempts,d.purpose
+                   i.cancelled,case when d.payload->>'source'='demo' then 'demo'
+                     when d.payload->>'source'='eis' or d.delivery_id is null then 'eis' else 'other' end provider,d.received,d.attempts,d.purpose
             from import_item i left join intake d using(delivery_id) where i.run_id=? order by i.id
+            """,id)));
+        // Оператор видит также служебные ошибки и ожидающие пакеты. Тело, пути и URL скрыты.
+        run.put("receipts",Rows.list(db.queryForList("""
+            select d.delivery_id,d.plan_number,d.plan_year,d.version,d.message_type,d.status,
+              d.received,d.attempts,d.purpose,r.outcome,r.reason,r.recorded,
+              case when d.payload->>'source' in ('eis','demo') then d.payload->>'source' else 'other' end provider,
+              (select count(*) from intake_failure f where f.delivery_id=d.delivery_id) failures
+            from intake d left join intake_receipt r using(delivery_id)
+            where d.run_id=? order by d.sequence
             """,id)));
         return run;
     }
