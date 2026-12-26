@@ -75,12 +75,17 @@ export default function Customer() {
         </p>
         <div className="actions">
           <Link to={'/?customerId=' + id}>Позиции заказчика</Link>
-          <Link className="primary" to={'/subscriptions?new=1&customerId=' + id}>
+          <Link
+            state={{ from: '/customers/' + id }}
+            className="primary"
+            to={'/subscriptions?new=1&customerId=' + id}
+          >
             Следить за заказчиком
           </Link>
         </div>
       </article>
       <h2>Планы-графики</h2>
+      {!c.documents.length && <p>Актуальных планов пока нет.</p>}
       {c.documents.map((d) => (
         <div className="panel" key={d.planNumber}>
           <a target="_blank" rel="noreferrer" href={d.cardUrl}>

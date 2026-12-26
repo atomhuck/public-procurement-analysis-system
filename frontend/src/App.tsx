@@ -13,7 +13,7 @@ import Subscriptions from './pages/Subscriptions'
 import Notifications, { MessageCard } from './pages/Notifications'
 import Imports, { ImportCard } from './pages/Imports'
 
-import { Routes, Route, Link, useLocation } from 'react-router-dom'
+import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom'
 export function Title({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="line">
@@ -25,8 +25,18 @@ export function Title({ children, action }: { children: ReactNode; action?: Reac
 
 export function Back({ fallback = '/' }: { fallback?: string }) {
   const { state } = useLocation()
+  const navigate = useNavigate()
   return (
-    <Link className="back" to={state?.from || fallback}>
+    <Link
+      className="back"
+      onClick={(e) => {
+        if (state?.from && history.state?.idx > 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+          e.preventDefault()
+          navigate(-1)
+        }
+      }}
+      to={state?.from || fallback}
+    >
       ← Вернуться
     </Link>
   )

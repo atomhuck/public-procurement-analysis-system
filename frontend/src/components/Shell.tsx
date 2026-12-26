@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Icon } from './Icon'
 import mark from '../assets/mark.svg'
-import { useApi } from '../api/client'
+import { useUnread } from '../api/useUnread'
 
 const menu = [
   ['/', 'catalog', 'Каталог'],
@@ -17,13 +17,7 @@ const menu = [
 /** Оболочка остаётся смонтированной при переходах. Активность карточки наследуется от раздела. */
 export function Shell({ children }: { children: ReactNode }) {
   const url = useLocation()
-  const [rev, refresh] = useState(0)
-  const { data } = useApi<{ unread: number }>('/notifications?unreadOnly=true', rev)
-  useEffect(() => {
-    const onRead = () => refresh((n) => n + 1)
-    window.addEventListener('read', onRead)
-    return () => window.removeEventListener('read', onRead)
-  }, [])
+  const unread = useUnread(url.pathname)
   useEffect(() => {
     if (url.pathname !== '/' || !document.activeElement?.classList.contains('strong')) window.scrollTo(0, 0)
   }, [url])
@@ -49,7 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
             >
               <Icon name={key} />
               {name}
-              {path === '/notifications' && !!data?.unread && <b>{data.unread}</b>}
+              {path === '/notifications' && !!unread && <b>{unread}</b>}
             </NavLink>
           ))}
         </nav>

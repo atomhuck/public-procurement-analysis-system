@@ -1,3 +1,4 @@
+import { Confirmation } from '../components/Confirmation'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { api, useApi, date, money, type Position as Row } from '../api/client'
@@ -6,12 +7,16 @@ import { Back, Title, State } from '../App'
 
 /** Точный адрес редакции сохраняется даже у отсутствующей или отменённой строки. */
 export function Facts({ p }: { p: Row }) {
+  const url = useLocation()
   return (
     <article className="panel facts">
       <h2>{p.title}</h2>
       <p>
         <small>Заказчик</small>
-        <Icon name="customers" /> <Link to={'/customers/' + p.customerId}>{p.customerName}</Link>
+        <Icon name="customers" />{' '}
+        <Link state={{ from: url.pathname + url.search }} to={'/customers/' + p.customerId}>
+          {p.customerName}
+        </Link>
       </p>
       <p>
         План {p.planNumber} · Ред. {p.version} · Строка {p.number} · {date(p.published)}
@@ -89,15 +94,22 @@ export default function Position() {
   const url = useLocation()
   const [rev, update] = useState(0)
   const [message, set] = useState('')
-  const { data: p, error } = useApi<Row>('/positions/' + id, rev)
+  const [success, confirm] = useState('')
+  const [busy, wait] = useState(false)
+  const { data: p, error, loading } = useApi<Row>('/positions/' + id, rev, true)
   if (!p) return <State error={error} />
   async function toggle(row: Row) {
+    wait(true)
+    confirm('')
+    set('')
     try {
       await api('/favorites/' + row.trackId, row.favorite ? 'DELETE' : 'PUT', { positionId: row.id })
       update((x) => x + 1)
-      set('')
+      confirm(row.favorite ? 'Позиция удалена из избранного' : 'Позиция добавлена в избранное')
     } catch (e) {
       set(String(e))
+    } finally {
+      wait(false)
     }
   }
   return (
@@ -106,7 +118,11 @@ export default function Position() {
       <Title
         action={
           p.trackState === 'confirmed' ? (
-            <button className="primary" onClick={() => toggle(p)}>
+            <button
+              className="primary"
+              aria-disabled={!!(busy || loading)}
+              onClick={() => !busy && !loading && toggle(p)}
+            >
               {p.favorite ? 'Убрать из избранного' : 'В избранное'}
             </button>
           ) : (
@@ -117,6 +133,8 @@ export default function Position() {
         Позиция № {p.number}
       </Title>
       {message && <p role="alert">{message}</p>}
+      <Confirmation>{success}</Confirmation>
+      {error && <State error={error} />}
       <Facts p={p} />
       {p.trackId && <History key={url.pathname} id={p.trackId} />}
     </>

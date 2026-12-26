@@ -59,7 +59,8 @@ export async function api<T>(
   })
   if (response.status === 204) return undefined as T
   const value = await response.json()
-  if (!response.ok) throw new Error(value.message || 'Ошибка запроса')
+  if (!response.ok)
+    throw Object.assign(new Error(value.message || 'Ошибка запроса'), { status: response.status })
   return value
 }
 

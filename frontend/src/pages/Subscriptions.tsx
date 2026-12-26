@@ -1,3 +1,4 @@
+import { Confirmation } from '../components/Confirmation'
 import { useState, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Title, State, Back } from '../App'
@@ -38,14 +39,24 @@ function CustomerName({ id }: { id: string }) {
 }
 
 /** Ключ повторного создания обновляется при изменении формы, а не при сетевом сбое. */
-function Editor({ rule, done }: { rule?: Rule; done: () => void }) {
+function Editor({ rule, done, reload }: { rule?: Rule; done: (saved?: Rule) => void; reload: () => void }) {
   const [params] = useSearchParams()
   const c = rule?.conditions || Object.fromEntries(params)
-  const [customer, select] = useState(c.customerId || '')
+  const transfer = !!(c.customer || c.inn)
+  const [customer, select] = useState(transfer ? '' : c.customerId || '')
+  const [omit, exclude] = useState(false)
+  const [number, page] = useState(1)
+  const { data: matches, error: lookup } = useApi<{
+    items: { id: string; customerName: string; inn: string; kpp: string }[]
+    hasNext: boolean
+  }>(transfer && !omit ? '/customers?q=' + encodeURIComponent(c.inn || c.customer) + '&page=' + number : '')
+  const unresolved = transfer && !omit && !customer
+  const [conflict, stale] = useState(false)
   const [preview, show] = useState<Preview>()
   const [message, set] = useState('')
   const [busy, wait] = useState(false)
-  const key = useRef(crypto.randomUUID())
+  const attempt = useRef({ key: crypto.randomUUID(), body: '' })
+  const verified = useRef('')
   const form = useRef<HTMLFormElement>(null)
   async function submit(save: boolean) {
     const data = new FormData(form.current!)
@@ -58,16 +69,30 @@ function Editor({ rule, done }: { rule?: Rule; done: () => void }) {
       eventTypes: data.getAll('events'),
       state: rule?.state || 'active',
     }
+    const signature = JSON.stringify(body)
+    if (busy || unresolved || conflict) return
+    if (save && (!preview || signature !== verified.current)) {
+      show(undefined)
+      set('Повторите предпросмотр')
+      return
+    }
+    if (attempt.current.body !== signature) attempt.current = { key: crypto.randomUUID(), body: signature }
     wait(true)
     set('')
     try {
-      if (!save) show(await api<Preview>('/subscriptions/preview', 'POST', body))
-      else {
-        if (rule) await api('/subscriptions/' + rule.id, 'PUT', body, { 'If-Match': String(rule.revision) })
-        else await api('/subscriptions', 'POST', body, { 'Idempotency-Key': key.current })
-        done()
+      if (!save) {
+        show(undefined)
+        const result = await api<Preview>('/subscriptions/preview', 'POST', body)
+        verified.current = signature
+        show(result)
+      } else {
+        const saved = rule
+          ? await api<Rule>('/subscriptions/' + rule.id, 'PUT', body, { 'If-Match': String(rule.revision) })
+          : await api<Rule>('/subscriptions', 'POST', body, { 'Idempotency-Key': attempt.current.key })
+        done(saved)
       }
     } catch (e) {
+      if ((e as { status?: number }).status === 412) stale(true)
       set((e as Error).message)
     } finally {
       wait(false)
@@ -79,7 +104,7 @@ function Editor({ rule, done }: { rule?: Rule; done: () => void }) {
       className="panel"
       onChange={() => {
         show(undefined)
-        key.current = crypto.randomUUID()
+        verified.current = ''
       }}
       onSubmit={(e) => {
         e.preventDefault()
@@ -89,31 +114,84 @@ function Editor({ rule, done }: { rule?: Rule; done: () => void }) {
       <h2>{rule ? 'Изменить подписку' : 'Новая подписка'}</h2>
       <p>Выберите тему или конкретного заказчика. Все заполненные условия применяются вместе.</p>
       <p>При первом полном обходе каждого года архивные сообщения не создаются.</p>
-      {(c.inn || c.customer) && (
-        <p role="alert">
-          Для наблюдения по названию или ИНН сначала выберите организацию в разделе «Заказчики».
-        </p>
-      )}
-      <div className="grid">
-        <label>
-          Название подписки
-          <input required maxLength={100} name="name" defaultValue={rule?.name} />
-        </label>
-        <Profiles value={c.profile} />
-        {Object.entries(fields).map(([name, label]) => (
-          <label key={name}>
-            {label}
-            <input
-              name={name}
-              defaultValue={c[name]}
-              onChange={name === 'customerId' ? (e) => select(e.target.value) : undefined}
-            />
+      <fieldset disabled={busy}>
+        <legend>Условия отбора</legend>
+        {transfer && (
+          <section>
+            <p>
+              Из каталога · Название {c.customer || '—'} · ИНН {c.inn || '—'}
+            </p>
+            <p>Сверьте реквизиты. Подписка отслеживает одну организацию по ID.</p>
+            {!omit && (
+              <>
+                {lookup && <State error={lookup} />}
+                <label>
+                  Выберите организацию
+                  <select value={customer} name="customerId" onChange={(e) => select(e.target.value)}>
+                    <option value="">Не выбрана</option>
+                    {matches?.items.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.customerName} · ИНН {m.inn || '—'} · КПП {m.kpp || '—'} · ID {m.id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {matches && !matches.items.length && <p>По этим реквизитам организация не найдена.</p>}
+                {(number > 1 || matches?.hasNext) &&
+                  [number - 1, number + 1].map((n) => (
+                    <button
+                      type="button"
+                      key={n}
+                      disabled={n < 1 || (n > number && !matches?.hasNext)}
+                      onClick={() => {
+                        page(n)
+                        select('')
+                        show(undefined)
+                      }}
+                    >
+                      {n < number ? 'Предыдущие' : 'Следующие'}
+                    </button>
+                  ))}
+              </>
+            )}
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={omit}
+                onChange={(e) => {
+                  exclude(e.target.checked)
+                  select('')
+                }}
+              />
+              Исключить название и ИНН из условий
+            </label>
+          </section>
+        )}
+        <div className="grid">
+          <label>
+            Название подписки
+            <input required maxLength={100} name="name" defaultValue={rule?.name} />
           </label>
-        ))}
-      </div>
-      {customer && <CustomerName id={customer} />}
-      <Link to="/customers">Найти заказчика</Link>
-      <fieldset>
+          <Profiles value={c.profile} />
+          {Object.entries(fields)
+            .filter(([key]) => !transfer || key !== 'customerId')
+            .map(([name, label]) => (
+              <label key={name}>
+                {label}
+                <input
+                  name={name}
+                  defaultValue={c[name]}
+                  onChange={name === 'customerId' ? (e) => select(e.target.value) : undefined}
+                />
+              </label>
+            ))}
+        </div>
+        {customer && <CustomerName id={customer} />}
+        <Link to="/customers" target="_blank" rel="noreferrer">
+          Справочник заказчиков ↗
+        </Link>
+      </fieldset>
+      <fieldset disabled={busy}>
         <legend>Уведомлять о событиях</legend>
         {['ADDED', 'FIRST_SEEN', 'CHANGED', 'CANCELLED'].map((k) => (
           <label className="check" key={k}>
@@ -128,19 +206,26 @@ function Editor({ rule, done }: { rule?: Rule; done: () => void }) {
         ))}
       </fieldset>
       <div className="actions">
-        <button type="button" disabled={busy} onClick={() => submit(false)}>
+        <button type="button" disabled={busy || unresolved || conflict} onClick={() => submit(false)}>
           Предпросмотр
         </button>
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || !preview || unresolved || conflict}>
           Сохранить
         </button>
-        <button type="button" onClick={done}>
+        <button type="button" disabled={busy} onClick={() => done()}>
           Закрыть
         </button>
       </div>
       {message && <p role="alert">{message}</p>}
+      {conflict && (
+        <button type="button" onClick={reload}>
+          Загрузить актуальную версию
+        </button>
+      )}
+      {busy && <p role="status">Ждём ответ…</p>}
       {preview && (
         <section aria-live="polite">
+          <p>Предпросмотр. Правило ещё не сохранено.</p>
           <h3>Совпадений · {preview.count}</h3>
           {preview.building && <p>Первичное наполнение ещё идёт.</p>}
           {preview.items.map((p) => (
@@ -160,13 +245,18 @@ export default function Subscriptions() {
   const [message, set] = useState('')
   const { data, error } = useApi<Rule[]>('/subscriptions', revision)
   const rule = data?.find((r) => r.id === params.get('edit'))
-  function done() {
+  const [notice, confirmSave] = useState<{ text: string; id?: string }>()
+  const [pending, lock] = useState(false)
+  function done(saved?: Rule) {
+    confirmSave(saved ? { text: rule ? 'Подписка изменена' : 'Подписка создана', id: saved.id } : undefined)
     setParams({})
     refresh((x) => x + 1)
     set('')
   }
   async function change(r: Rule, remove = false) {
     if (remove && !confirm('Удалить подписку «' + r.name + '»?')) return
+    lock(true)
+    confirmSave(undefined)
     try {
       const body = {
         name: r.name,
@@ -178,8 +268,17 @@ export default function Subscriptions() {
         'If-Match': String(r.revision),
       })
       done()
+      confirmSave({
+        text: remove
+          ? 'Подписка удалена'
+          : r.state === 'active'
+            ? 'Подписка приостановлена'
+            : 'Подписка возобновлена',
+      })
     } catch (e) {
       set((e as Error).message)
+    } finally {
+      lock(false)
     }
   }
   return (
@@ -187,20 +286,37 @@ export default function Subscriptions() {
       {params.has('new') && <Back />}
       <Title
         action={
-          <Link className="primary" to="?new=1">
-            Создать подписку
+          <Link id="subscribe" to="?new=1">
+            <span>Создать подписку</span>
           </Link>
         }
       >
         Подписки
       </Title>
       {message && <p role="alert">{message}</p>}
-      {(params.has('new') || rule) && <Editor key={rule?.id || 'new'} rule={rule} done={done} />}
+      {!params.has('new') && !params.has('edit') && (
+        <Confirmation>
+          {notice && (
+            <>
+              <span>{notice.text}</span>
+              {notice.id && <a href={'#rule-' + notice.id}>К правилу</a>}
+            </>
+          )}
+        </Confirmation>
+      )}
+      {(params.has('new') || rule) && (
+        <Editor
+          key={rule ? rule.id + '-' + rule.revision : params.toString()}
+          rule={rule}
+          done={done}
+          reload={() => refresh((n) => n + 1)}
+        />
+      )}
       {!data ? (
         <State error={error} />
       ) : data.length ? (
         data.map((r) => (
-          <article className="panel" key={r.id}>
+          <article className="panel" key={r.id} id={'rule-' + r.id} tabIndex={-1}>
             <h2>{r.name}</h2>
             <p>
               {r.state === 'active' ? 'Активна' : 'На паузе'} · Версия {r.revision}
@@ -209,10 +325,12 @@ export default function Subscriptions() {
             <p>{r.eventTypes.map((k) => types[k]).join(' · ')}</p>
             <div className="actions">
               <button onClick={() => setParams({ edit: r.id })}>Изменить</button>
-              <button onClick={() => change(r)}>
+              <button disabled={pending} onClick={() => change(r)}>
                 {r.state === 'active' ? 'Приостановить' : 'Возобновить'}
               </button>
-              <button onClick={() => change(r, true)}>Удалить</button>
+              <button disabled={pending} onClick={() => change(r, true)}>
+                Удалить
+              </button>
             </div>
           </article>
         ))

@@ -102,7 +102,7 @@ export function ChangeCard() {
       <Back fallback="/changes" />
       <Title>{types[e.type]}</Title>
       <p>
-        {date(e.detected)} · {e.basis}
+        {date(e.detected)} · Редакция {e.version} · Основание сравнения — {e.basis || types[e.type]}
         {e.gap && ' · Промежуточные версии недоступны'}
       </p>
       {e.type === 'MISSING' && <p>Исчезновение строки не подтверждает отмену.</p>}
@@ -118,7 +118,9 @@ export function ChangeCard() {
             <h2>{title}</h2>
             {p ? (
               <>
-                <Link to={'/positions/' + p.id}>Открыть редакцию {p.version}</Link>
+                <Link state={{ from: '/changes/' + id }} to={'/positions/' + p.id}>
+                  Открыть редакцию {p.version}
+                </Link>
                 <Facts p={p} />
               </>
             ) : (

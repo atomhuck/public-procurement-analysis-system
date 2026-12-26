@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Confirmation } from '../components/Confirmation'
+import { useState, useEffect } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, useApi, date, money, type Page } from '../api/client'
 import { Title, Back, State, Pager } from '../App'
@@ -35,6 +36,9 @@ function MaxStatus({ status }: { status: Message['maxStatus'] }) {
 export default function Notifications() {
   const [params, set] = useSearchParams()
   const { data, error } = useApi<Page<Message> & { unread: number }>('/notifications?' + params)
+  useEffect(() => {
+    if (data) window.dispatchEvent(new CustomEvent('inbox-count', { detail: data.unread }))
+  }, [data])
   return (
     <>
       <Title>Входящие</Title>
@@ -52,7 +56,10 @@ export default function Notifications() {
                 {!n.readAt && '● Новое · '}
                 {types[n.type]} · {date(n.detected)}
               </small>
-              <Link to={'/notifications/' + n.id} state={{ from: '/notifications?' + params }}>
+              <Link
+                to={'/notifications/' + n.id}
+                state={{ from: '/notifications?' + params }}
+              >
                 {n.title}
               </Link>
               <p>
@@ -73,9 +80,11 @@ export default function Notifications() {
 /** Открытие не меняет отметку прочтения. Обновляем счётчик только после ответа. */
 export function MessageCard() {
   const { id } = useParams()
-  const [revision, update] = useState(0)
+  const [changed, update] = useState<Message>()
+  const [busy, wait] = useState(false)
   const [message, set] = useState('')
-  const { data: n, error } = useApi<Message>('/notifications/' + id, revision)
+  const { data, error } = useApi<Message>('/notifications/' + id)
+  const n = changed?.id === id ? changed : data
   if (!n) return <State error={error} />
   return (
     <>
@@ -97,21 +106,33 @@ export function MessageCard() {
           </p>
         ))}
         <div className="actions">
-          <Link to={'/positions/' + n.positionId}>Открыть позицию</Link>
-          <Link to={'/changes/' + n.eventId}>Посмотреть событие</Link>
+          <Link state={{ from: '/notifications/' + id }} to={'/positions/' + n.positionId}>
+            Открыть позицию
+          </Link>
+          <Link state={{ from: '/notifications/' + id }} to={'/changes/' + n.eventId}>
+            Посмотреть событие
+          </Link>
           <button
-            onClick={() =>
-              api('/notifications/' + id + '/read', 'PUT', { read: !n.readAt })
-                .then(() => {
-                  update((x) => x + 1)
+            aria-disabled={busy}
+            onClick={() => {
+              if (busy) return
+              wait(true)
+              set('')
+              api<Message>('/notifications/' + id + '/read', 'PUT', { read: !n.readAt })
+                .then((response) => {
+                  update(response)
                   window.dispatchEvent(new Event('read'))
                 })
                 .catch((e) => set(e.message))
-            }
+                .finally(() => wait(false))
+            }}
           >
             {n.readAt ? 'Отметить непрочитанным' : 'Отметить прочитанным'}
           </button>
         </div>
+        <Confirmation key={String(n.readAt)}>
+          {changed?.id === id && (n.readAt ? 'Сообщение прочитано' : 'Сообщение отмечено непрочитанным')}
+        </Confirmation>
         {message && <p role="alert">{message}</p>}
       </article>
       <div className="panel">
