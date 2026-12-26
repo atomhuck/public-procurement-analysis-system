@@ -1,6 +1,8 @@
 package ru.sfedu.procurement.web;
 
 import java.util.*;
+import org.springframework.transaction.annotation.*;
+import ru.sfedu.procurement.imports.ImportReadRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 import ru.sfedu.procurement.imports.ImportController;
@@ -9,9 +11,10 @@ import ru.sfedu.procurement.imports.ImportController;
 @RestController
 @RequestMapping("/api/v1/imports")
 public class ImportsApiController {
+    private final ImportReadRepository journal;
     private final JdbcTemplate db;
     private final ImportController legacy;
-    public ImportsApiController(JdbcTemplate db,ImportController legacy) {this.db=db;this.legacy=legacy;}
+    public ImportsApiController(JdbcTemplate db,ImportController legacy) {this.db=db;this.journal=new ImportReadRepository(db);this.legacy=legacy;}
     @GetMapping("/progress") public Object progress(@RequestParam(required=false) Long id) {
         return Rows.one(legacy.progress(id));
     }
@@ -36,32 +39,24 @@ public class ImportsApiController {
             """));
     }
     @GetMapping("/{id}") public Object one(@PathVariable long id) {
-        var run=Rows.one(db.queryForMap("select * from import_run where id=? and mode<>'probe'",id));
-        run.put("scopes",Rows.list(db.queryForList("""
-            select s.*,(select count(*) from intake_state i where i.run_id=s.run_id and i.plan_year=s.plan_year
-              and i.status in ('pending','retry')) pending from import_scope s where run_id=? order by plan_year desc
-            """,id)));
-        // Во время обхода итог года ещё не записан. Показываем каждый проход отдельно.
-        run.put("registry", Rows.list(db.queryForList("""
-            select g.*,(select count(*) from import_item i where i.run_id=g.run_id
-                and i.plan_year=g.plan_year) processed
-            from registry_progress g where run_id=? order by plan_year desc,pass
-            """, id)));
-        run.put("documents",Rows.list(db.queryForList("""
-            select i.id,i.plan_number,i.version,i.plan_year,i.outcome,i.note,i.ordinary,i.special,i.unknown,
-                   i.cancelled,case when d.payload->>'source'='demo' then 'demo'
-                     when d.payload->>'source'='eis' or d.delivery_id is null then 'eis' else 'other' end provider,d.received,d.attempts,d.purpose
-            from import_item i left join intake d using(delivery_id) where i.run_id=? order by i.id
-            """,id)));
-        // Оператор видит также служебные ошибки и ожидающие пакеты. Тело, пути и URL скрыты.
-        run.put("receipts",Rows.list(db.queryForList("""
-            select d.delivery_id,d.plan_number,d.plan_year,d.version,d.message_type,d.status,
-              d.received,d.attempts,d.purpose,r.outcome,r.reason,r.recorded,
-              case when d.payload->>'source' in ('eis','demo') then d.payload->>'source' else 'other' end provider,
-              (select count(*) from intake_failure f where f.delivery_id=d.delivery_id) failures
-            from intake d left join intake_receipt r using(delivery_id)
-            where d.run_id=? order by d.sequence
-            """,id)));
-        return run;
+        return journal.legacy(id);
+    }
+
+    @GetMapping("/{id}/summary")
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public Map<String,Object> summary(@PathVariable long id) {
+        return journal.summary(id);
+    }
+
+    @GetMapping("/{id}/documents")
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public Map<String,Object> documents(@PathVariable long id, @RequestParam(defaultValue="1") int page) {
+        return journal.documents(id,page);
+    }
+
+    @GetMapping("/{id}/receipts")
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public Map<String,Object> receipts(@PathVariable long id, @RequestParam(defaultValue="1") int page) {
+        return journal.receipts(id,page);
     }
 }
