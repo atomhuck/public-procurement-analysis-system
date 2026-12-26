@@ -46,11 +46,13 @@ public record IntakeRepository(JdbcTemplate db) {
     public Decision close(long run,int year,JsonNode b) {
         var counts=db.queryForMap("""
             select count(*)::int n,count(distinct i.plan_number)::int unique_plans,
-            count(*) filter(where outcome='skipped')::int skipped,
-            count(*) filter(where outcome='quarantine')::int quarantine,
-            count(*) filter(where outcome='error' or outcome not in ('added','updated','skipped','quarantine')
-                or p.current_version is null or p.current_version<i.version or p.stale or v.plan_year<>i.plan_year)::int errors
-            from import_item i left join plan p on p.number=i.plan_number
+            count(*) filter(where i.outcome='skipped')::int skipped,
+            count(*) filter(where i.outcome='quarantine')::int quarantine,
+            count(*) filter(where i.outcome='error' or i.outcome not in ('added','updated','skipped','quarantine')
+                or i.version is null or i.version<0 or p.current_version is null or p.current_version<i.version
+                or (i.outcome in ('added','updated') and receipt.outcome is distinct from 'applied')
+                or (i.delivery_id is not null and receipt.outcome not in ('applied','duplicate','superseded')) or p.stale or v.plan_year<>i.plan_year)::int errors
+            from import_item i left join intake_receipt receipt using(delivery_id) left join plan p on p.number=i.plan_number
             left join plan_version v on v.plan_number=p.number and v.version=p.current_version
             where i.run_id=? and i.plan_year=?
             """,run,year);
@@ -63,12 +65,18 @@ public record IntakeRepository(JdbcTemplate db) {
             && (n>0 || b.path("confirmedEmpty").asBoolean()) && (int)counts.get("errors")==0
             && (int)counts.get("quarantine")==0;
         String reason=full?"Охват подтверждён":limited?"Установлено ограничение":"Охват не подтверждён";
-        db.update("""
+        int inserted=db.update("""
             insert into import_scope(run_id,plan_year,pages,found,expected,processed,skipped,quarantined,errors,
                 exhausted,limited,complete,finished,reason) values(?,?,?,?,?,?,?,?,?,?,?,?,now(),?)
             on conflict(run_id,law,region,plan_year) do nothing
             """,run,year,pages,Math.max(0,found),expected,n,counts.get("skipped"),counts.get("quarantine"),
             counts.get("errors"),exhausted,limited,full,reason);
+        // Повторный барьер с другим deliveryId не может повысить частичный результат до полного.
+        if(inserted==0) {
+            boolean previous=db.queryForObject("select complete from import_scope where run_id=? and plan_year=?",
+                    Boolean.class,run,year);
+            return new Decision(previous?"closed":"partial","Уже зафиксирован итог года");
+        }
         db.update("insert into monitor_scope(plan_year) values (?) on conflict do nothing",year);
         db.update(full ? """
             update monitor_scope set state='ready',ready_at=coalesce(ready_at,now()),last_complete=now(),

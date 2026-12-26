@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+from uuid import UUID
 import psycopg
 from .eis import browser, checked, discover, page_html
 from .repository import publish, record, signal, Pending
@@ -26,6 +27,7 @@ def arguments():
     search.add_argument("--max-new", type=int)
     modes.add_parser("schedule")
     modes.add_parser("resume")
+    modes.add_parser("retry").add_argument("--delivery-id", type=UUID, required=True)
     modes.add_parser("file").add_argument("--manifest", type=Path, required=True)
     args = parser.parse_args()
     if args.mode == "discover" and any(n is not None and n < 1 for n in (args.max_pages, args.max_plans, args.max_new)):
@@ -123,6 +125,11 @@ def execute(db, args):
     if not db.execute("select pg_try_advisory_lock(610044)").fetchone()[0]:
         print("Другой импорт ещё выполняется")
         return 3 if hasattr(args, "day") else 2
+    if args.mode == "retry":
+        # Только локальное восстановление пакета. Сетевой лимит и пауза сохраняются.
+        accepted, = db.execute("select retry_intake(%s)", (args.delivery_id,)).fetchone()
+        print("Пакет возвращён в очередь" if accepted else "Нет такой доставки в состоянии failed")
+        return 0 if accepted else 2
     if args.mode == "resume":
         db.execute("update source_state set blocked=false,blocked_at=null where name='eis'")
         print("Пауза снята. Интервал сохранён. Запустите discover для продолжения.")

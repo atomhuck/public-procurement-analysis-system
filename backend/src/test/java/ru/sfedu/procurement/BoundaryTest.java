@@ -61,6 +61,28 @@ class BoundaryTest extends NotificationTest {
         assertEquals(4,count());
     }
 
+    @Test void retryOnlyFailedKeepsOriginalSequence() throws Exception {
+        var faulty=new InboxWorker(app,tx,new AcceptRevision(app,List.of((s,v,n,l)->{
+            throw new IllegalStateException("Нет ресурса");
+        })));
+        var b=packet(0,true);
+        var id=UUID.fromString(b.get("deliveryId").asText());
+        long sequence=enqueue(b);
+        String retry="select retry_intake(?)";
+        assertFalse(writer.queryForObject(retry,Boolean.class,id));
+        for(int i=0;i<3;i++) {
+            jdbc.update("update intake set next_attempt=now()");
+            assertTrue(faulty.process());
+        }
+        assertEquals("failed",writer.queryForObject("select outcome from intake_state",String.class));
+        assertTrue(writer.queryForObject(retry,Boolean.class,id));
+        assertEquals(sequence,enqueue(b));
+        assertTrue(worker.process());
+        assertFalse(writer.queryForObject(retry,Boolean.class,id));
+        assertEquals(1,app.queryForObject("select count(*) from intake_failure",Integer.class));
+        assertEquals(1,app.queryForObject("select count(*) from import_item",Integer.class));
+    }
+
     @Test void temporaryFailureRollsBackBeforeRetry() throws Exception {
         var faulty=new InboxWorker(app,tx,new AcceptRevision(app,List.of((s,v,n,l)->{
             throw new IllegalStateException("Сбой перед подтверждением");

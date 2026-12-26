@@ -14,6 +14,8 @@ class ImportCoverageTest extends EquivalenceTest {
         var next=packet(0,false).put("type","scopeClosed").put("planYear",2026).put("found",0)
                 .put("pages",1).put("limited",false).put("exhausted",true);
         assertEquals("partial",send(next));
+        next.put("deliveryId",java.util.UUID.randomUUID().toString()).put("confirmedEmpty",true);
+        assertEquals("partial",send(next));
         var coverage=new ImportsApiController(app,null).coverage();
         assertEquals("ready",coverage.getFirst().get("state"));
         assertEquals("building",coverage.getLast().get("state"));
