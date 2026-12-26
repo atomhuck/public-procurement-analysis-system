@@ -16,7 +16,7 @@ for (const width of [390, 1366])
     await page.keyboard.press('Tab')
     await expect(page.locator('select[name=profile]')).toBeFocused()
     if (await page.locator('.strong').count()) {
-      await page.locator('.strong').first().click()
+      await page.getByRole('article').first().getByRole('link').first().click()
       await expect(page.getByText('ИКЗ ', { exact: false }).first()).toBeVisible()
       await page.reload()
       await page.getByText('← Вернуться').click()

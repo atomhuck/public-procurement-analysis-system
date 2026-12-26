@@ -1,3 +1,5 @@
+@import './styles/tokens.css';
+@import './styles/motion.css';
 /* Сетка аналитика. На мобильном экране поля и строки каталога становятся карточками. */
 :root {
   font:
@@ -451,6 +453,108 @@ pre {
     grid-template-columns: 1fr;
   }
   .grid .panel {
+    margin: 0;
+  }
+}
+
+/* Общий слой контраста и видимой области фокуса. */
+.glyph {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.skip {
+  position: fixed;
+  top: -90px;
+  background: white;
+  padding: 12px;
+  z-index: 3;
+}
+.skip:focus {
+  top: 0;
+}
+.skeleton {
+  min-height: 110px;
+  padding: 20px;
+  background: var(--wash);
+  border-radius: 8px;
+}
+:root {
+  --teal: var(--blue);
+  --line: var(--stroke);
+  --muted: var(--sub);
+  color: var(--ink);
+  background: #f3f6fb;
+}
+aside {
+  background: var(--nav);
+  padding: 14px 12px;
+  overflow: auto;
+}
+aside .brand {
+  margin-bottom: 20px;
+  padding: 0 3px;
+}
+nav a {
+  min-height: 48px;
+  position: relative;
+}
+nav .accent {
+  stroke: #7fded2;
+}
+nav a.active {
+  background: #204566;
+  box-shadow: inset 3px 0 #7fded2;
+}
+header {
+  align-items: center;
+  gap: 12px;
+  background: white;
+  padding: 14px 20px;
+  min-height: 72px;
+  margin: 0 0 22px;
+}
+header a,
+.region {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  gap: 5px;
+}
+.region {
+  margin-left: auto;
+}
+h1 {
+  font-size: 25px;
+}
+button,
+input,
+select,
+.primary {
+  min-height: 44px;
+  min-width: 44px;
+}
+input[type='checkbox'] {
+  min-width: auto;
+  min-height: auto;
+}
+.panel,
+.table,
+.metrics {
+  border-radius: 10px;
+}
+.primary:hover {
+  background: #114396;
+}
+@media (max-width: 800px) {
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 6px 12px;
+  }
+  .region {
     margin: 0;
   }
 }

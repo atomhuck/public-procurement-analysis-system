@@ -1,0 +1,189 @@
+/* Все значения времени вынесены сюда. Движение всегда можно отключить настройкой ОС. */
+:root {
+  --dur-instant: 80ms;
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+  --dur-slow: 320ms;
+  --dur-exit: 240ms;
+  --stagger: 40ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  #subscribe {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  button:active,
+  #subscribe:active {
+    transform: scale(0.97);
+    transition-duration: var(--dur-instant);
+  }
+  nav a:before {
+    transition: transform var(--dur-instant) var(--ease-out);
+  }
+  nav .glyph,
+  .glyph-search,
+  .glyph-arrow,
+  .glyph-reset,
+  .glyph-bell,
+  .glyph-chevron,
+  #subscribe .accent {
+    transform-origin: center;
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  #subscribe .accent {
+    transform-box: fill-box;
+  }
+  #lookup:focus-within .glyph-search {
+    transform: scale(1.09) rotate(-8deg);
+  }
+  .select:focus-within .glyph-chevron {
+    transform: translateY(2px);
+  }
+  .appear {
+    animation: row-in var(--dur-fast) var(--ease-out) calc(var(--order) * var(--stagger)) backwards;
+  }
+  .appear:focus-within {
+    animation: none;
+  }
+  #chips button {
+    animation: chip-in var(--dur-instant) var(--ease-out);
+  }
+  #hint:not([hidden]) {
+    animation: error-in var(--dur-slow) var(--ease-out);
+  }
+  nav b:not([hidden]) {
+    animation: confirm var(--dur-base) var(--ease-out);
+  }
+  .compare .glyph-arrow {
+    animation: nudge var(--dur-base) var(--ease-in-out);
+  }
+  #status {
+    transition:
+      opacity var(--dur-fast) var(--ease-in),
+      transform var(--dur-fast) var(--ease-in);
+  }
+  #status.shown {
+    transition-duration: var(--dur-base);
+    transition-timing-function: var(--ease-out);
+  }
+  #status.shown .glyph {
+    animation: confirm var(--dur-fast) var(--ease-out) var(--stagger) backwards;
+  }
+  /* При закрытии браузер меняет направление текущего перехода. Кадры не зависят от JS-таймера. */
+  #surface {
+    --enter: translateY(6px) scale(0.96);
+    transform-origin: var(--from-x) var(--from-y);
+    transition:
+      transform var(--dur-slow) var(--ease-out),
+      opacity var(--dur-slow) var(--ease-out);
+  }
+  dialog[data-mode='menu'] #surface {
+    --enter: translateX(-22px);
+    transform-origin: top left;
+  }
+  dialog[data-mode='filters'] #surface {
+    --enter: translateX(20px);
+    transform-origin: top right;
+  }
+  dialog:before {
+    transition: opacity var(--dur-slow) var(--ease-out);
+  }
+  dialog.closing #surface,
+  dialog.closing:before {
+    opacity: 0;
+    transition-duration: var(--dur-exit);
+    transition-timing-function: var(--ease-in);
+  }
+  dialog.closing #surface {
+    transform: var(--enter);
+  }
+  dialog:not(.closing) .funds {
+    animation: row-in var(--dur-base) var(--ease-out) var(--stagger) backwards;
+  }
+  @starting-style {
+    dialog[open] #surface {
+      opacity: 0;
+      transform: var(--enter);
+    }
+    dialog[open]:before {
+      opacity: 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 767px) {
+  dialog[open] #surface {
+    --enter: translateY(28px);
+    transform-origin: bottom;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  nav a:hover .glyph {
+    transform: translateX(2px);
+  }
+  #subscribe:hover .accent {
+    transform: rotate(90deg) scale(1.15);
+  }
+  #filters button[type='reset']:hover .glyph {
+    transform: rotate(-30deg);
+  }
+  header button:hover .glyph-bell {
+    transform: rotate(10deg);
+  }
+  .info button:hover .glyph-arrow {
+    transform: translateX(3px);
+  }
+}
+@keyframes row-in {
+  from {
+    transform: translateY(5px);
+    opacity: 0;
+  }
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes confirm {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  70% {
+    transform: scale(1.1);
+  }
+}
+@keyframes error-in {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+}
+@keyframes nudge {
+  from {
+    transform: translateX(-3px);
+  }
+  65% {
+    transform: translateX(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
