@@ -1,12 +1,10 @@
 """Уже принятая форма пропускается даже после нового запуска процесса."""
 from argparse import Namespace
 from unittest.mock import MagicMock
-import pytest
 from src import cli
 
 
-@pytest.mark.parametrize("subscriptions", [0,100])
-def test_known_form(monkeypatch, subscriptions):
+def test_known_form(monkeypatch):
     db = MagicMock()
     db.execute.return_value.fetchone.return_value = (2,)
     cards = [dict(number="1", year=2027, version=2, url="local")]
