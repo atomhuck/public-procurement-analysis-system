@@ -58,6 +58,14 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
             row.querySelector('b')!.textContent = '123 456 789 012 345,00 ₽'
           })
         await bounds(page, width + '-catalog')
+        // На низких экранах карточка ниже первого экрана. Сохраняем её целиком для сверки переносов.
+        if (process.env.SCREEN_DIR) {
+          const row = page.locator('.row article,article.row').first()
+          await expect(row).toContainText('123 456 789 012 345,00 ₽')
+          await row.screenshot({
+            path: process.env.SCREEN_DIR + '/' + reducedMotion + '-' + width + '-row.png',
+          })
+        }
         if (width < 1024) {
           const menu = page.getByRole('button', { name: 'Меню' })
           await menu.click()
