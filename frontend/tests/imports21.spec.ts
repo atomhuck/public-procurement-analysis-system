@@ -42,15 +42,13 @@ test('Опрос ждёт ответа, видимости и ручного п�
     json.registry =
       n === 5
         ? []
-        : json.registry
-            .slice(0, 2)
-            .map((g: any) => ({
-              ...g,
-              found: n === 1 ? 0 : 62,
-              expected: null,
-              minimum: 4901,
-              warning: 'Расхождение',
-            }))
+        : json.registry.slice(0, 2).map((g: any) => ({
+            ...g,
+            found: n === 1 ? 0 : 62,
+            expected: null,
+            minimum: 4901,
+            warning: 'Расхождение',
+          }))
     json.scopes = [
       { planYear: 2026, complete: false, quarantined: 1, reason: 'Проверка' },
       { planYear: 2027, complete: true, found: 0, reason: 'Пустой год' },
@@ -84,4 +82,34 @@ test('Опрос ждёт ответа, видимости и ручного п�
   await page.clock.fastForward(35000)
   expect(calls).toBe(5)
   expect(details).toBe(1)
+})
+
+test('Долгая сводка не допускает параллельного опроса', async ({ page }) => {
+  await page.clock.install()
+  let calls = 0
+  let release!: () => void
+  const pause = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/imports/1/summary', async (route) => {
+    const n = ++calls
+    const response = await route.fetch()
+    const json = await response.json()
+    json.pending = n < 3 ? 1 : 0
+    if (n === 2) await pause
+    json.note = 'Снимок ' + n
+    await route.fulfill({ json })
+  })
+  await page.goto('/imports/1')
+  await expect(page.getByText('Снимок 1')).toBeVisible()
+  await page.clock.fastForward(11000)
+  await expect.poll(() => calls).toBe(2)
+  await page.clock.fastForward(35000)
+  expect(calls).toBe(2)
+  release()
+  await expect(page.getByText('Снимок 2')).toBeVisible()
+  await page.clock.fastForward(11000)
+  await expect(page.getByText('Снимок 3')).toBeVisible()
+  await page.clock.fastForward(35000)
+  expect(calls).toBe(3)
 })

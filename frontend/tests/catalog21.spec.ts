@@ -37,3 +37,27 @@ test('Ответ предыдущего поиска не подменяет с�
   await expect(page.locator('.strong').first()).toContainText('георадар')
   await expect(page.getByText('Старый ответ')).toHaveCount(0)
 })
+
+test('Вторая страница, исчезнувшая строка и сброс поиска', async ({ page }) => {
+  await page.goto('/?q=тепл&page=2')
+  await page.locator('.strong').first().click()
+  await page.locator('.back').waitFor()
+  // Имитируем новую редакцию только для восстановления фокуса.
+  await page.route(
+    '**/api/v1/catalog*',
+    async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      json.items.shift()
+      await route.fulfill({ response, json })
+    },
+    { times: 1 },
+  )
+  await page.locator('.back').click()
+  await expect(page.getByText('Позиция больше не входит в отбор.')).toBeVisible()
+  await expect(page).toHaveURL(/page=2/)
+  await page.getByLabel('Предмет закупки', { exact: true }).clear()
+  await page.locator('#lookup button').click()
+  await expect(page.locator('.metrics strong').first()).toHaveText(/100\s?000/)
+  await expect(page).not.toHaveURL(/page=2/)
+})

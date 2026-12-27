@@ -48,4 +48,52 @@ class CatalogTest extends SchemaTest {
         jdbc.update("update plan set stale=true");
         assertTrue(catalog.search(Map.of()).rows().isEmpty());
     }
+
+    /** При одинаковых датах и суммах порядок по id сохраняется через границу страницы. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints={24,25,26})
+    void pageBoundaries(int size) {
+        jdbc.update("""
+            insert into position(plan_number,version,ikz,number,title,planned_year,amount,kind,basis)
+            select plan_number,version,lpad(i::text,36,'0'),i::text,title,2027,500,'ordinary','тест'
+            from position cross join generate_series(2,?) i
+            """,size);
+        for (String sort : java.util.List.of("dateDesc","dateAsc","amountDesc","amountAsc")) {
+            var first = catalog.search(Map.of("sort",sort));
+            var second = catalog.search(Map.of("sort",sort,"page","2"));
+            assertEquals(size>25,first.next());
+            assertFalse(second.next());
+            assertEquals(Math.min(size,25),first.rows().size());
+            var ids = java.util.stream.Stream.concat(first.rows().stream(),second.rows().stream())
+                    .map(row -> row.get("id")).toList();
+            assertEquals(java.util.stream.LongStream.rangeClosed(1,size).boxed().toList(),ids);
+        }
+    }
+
+    /** Независимое соединение публикует пустую редакцию между чтениями одного снимка. */
+    @Test void catalogSnapshotSurvivesPublication() throws Exception {
+        var annotation = CatalogRepository.class.getMethod("search",Map.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()));
+        tx.setIsolationLevel(annotation.isolation().value());
+        tx.setReadOnly(annotation.readOnly());
+        tx.executeWithoutResult(ignored -> {
+            var initial = catalog.search(Map.of());
+            assertEquals(1,initial.rows().size());
+            var publisher = new org.springframework.jdbc.core.JdbcTemplate(role("eis_owner"));
+            publisher.execute("""
+                insert into plan_version(plan_number,version,customer_id,customer_name,region,plan_year,
+                   published,card_url,print_url,digest,totals,fetched,checked,canonical_digest,digest_version)
+                select plan_number,2,customer_id,customer_name,region,plan_year,published,
+                   card_url,print_url,'new','[]',now(),now(),'new',1 from plan_version;
+                update plan set current_version=2
+                """);
+            var snapshot = catalog.search(Map.of());
+            assertEquals(initial.summary(),snapshot.summary());
+            assertEquals(initial.rows(),snapshot.rows());
+            assertEquals(initial.years(),snapshot.years());
+        });
+        assertTrue(catalog.search(Map.of()).rows().isEmpty());
+    }
 }
