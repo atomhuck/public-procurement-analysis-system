@@ -113,3 +113,20 @@ test('Долгая сводка не допускает параллельног
   await page.clock.fastForward(35000)
   expect(calls).toBe(3)
 })
+
+test('Прогноз относится к формам и исчезает при блокировке', async ({ page }) => {
+  let blocked = false
+  await page.route('**/imports/1/summary', async (route) => {
+    const json = await (await route.fetch()).json()
+    json.status = 'running'
+    json.source.blocked = blocked
+    json.estimates = [{ planYear: 2026, remaining: 105, intervalSeconds: 90, remainingSeconds: 9450 }]
+    await route.fulfill({ json })
+  })
+  await page.goto('/imports/1')
+  await expect(page.getByText(/2 ч 37 мин/)).toBeVisible()
+  blocked = true
+  await page.reload()
+  await expect(page.getByText(/Сбор остановлен/)).toBeVisible()
+  await expect(page.getByText(/2 ч 37 мин/)).toHaveCount(0)
+})

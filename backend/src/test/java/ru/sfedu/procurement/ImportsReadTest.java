@@ -48,4 +48,22 @@ class ImportsReadTest extends EquivalenceTest {
         }
         status(503, () -> { throw new DataAccessResourceFailureException("secret"); });
     }
+
+    /** Нет прогноза по пустой статистике. После прогрева считаем только ещё не принятые формы. */
+    @Test void formEstimate() {
+        assertFalse(api.summary(run).containsKey("estimates"));
+        jdbc.update("insert into registry_progress(run_id,plan_year,pass,pages,found,expected,finished) values (?,2026,1,1,2,2,true)",run);
+        jdbc.update("""
+            insert into registry_card select ?,2026,1,lpad(i::text,18,'0'),1,'{}'
+            from generate_series(1,2) i
+            """,run);
+        jdbc.update("""
+            insert into request_log(run_id,started,purpose)
+            select ?,now()-i*interval '90 seconds','Печатная форма' from generate_series(0,2)i
+            """,run);
+        var estimates=(List<?>)api.summary(run).get("estimates");
+        assertEquals(180L,((Map<?,?>)estimates.getFirst()).get("remainingSeconds"));
+        jdbc.update("update import_run set status='partial' where id=?",run);
+        assertFalse(api.summary(run).containsKey("estimates"));
+    }
 }

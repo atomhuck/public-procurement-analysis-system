@@ -71,6 +71,22 @@ export function ImportCard() {
       </small>
       {error && <State error={error} />}
       {r.source.blocked && <p role="alert">Сбор остановлен. Нужна проверка оператора.</p>}
+      {!r.source.blocked &&
+        !error &&
+        r.status === 'running' &&
+        r.estimates?.map((estimate) => (
+          <section className="panel" key={estimate.planYear}>
+            <h2>Печатные формы · {estimate.planYear}</h2>
+            <p>
+              Осталось запросить около {estimate.remaining.toLocaleString('ru-RU')} форм. При интервале{' '}
+              {estimate.intervalSeconds} с это примерно {Math.floor(estimate.remainingSeconds / 3600)} ч{' '}
+              {Math.floor(estimate.remainingSeconds / 60) % 60} мин.
+            </p>
+            <small>
+              По последним запросам. Сверка реестра, повторы и перерывы между запусками могут увеличить срок.
+            </small>
+          </section>
+        ))}
       {!r.registry.length && <p>Нет сведений о проходах реестра.</p>}
       {r.registry.map((g) => (
         <article className="panel" key={g.planYear + '-' + g.pass}>
@@ -78,8 +94,14 @@ export function ImportCard() {
             {g.planYear} · {g.pass === 1 ? 'Поиск планов' : 'Повторная сверка'}
           </h2>
           <p>
-            {g.finished ? 'Проход завершён' : r.status === 'running' ? 'В работе' : 'Проход не завершён'} ·
-            Страниц {g.pages} · Уникальных планов {g.found} · ЕИС{' '}
+            {g.pages === 0 && g.warning
+              ? 'Сохранённая опись'
+              : g.finished
+                ? 'Проход завершён'
+                : r.status === 'running'
+                  ? 'В работе'
+                  : 'Проход не завершён'}{' '}
+            · Страниц {g.pages} · Уникальных планов {g.found} · ЕИС{' '}
             {g.expected ?? (g.minimum != null ? 'не менее ' + g.minimum : 'нет точного числа')}
           </p>
           {g.pass === 1 && <p>Обработано документов за год · {g.processed}</p>}

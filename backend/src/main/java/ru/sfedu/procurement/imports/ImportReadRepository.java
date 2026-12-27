@@ -35,6 +35,33 @@ public final class ImportReadRepository {
             """,id));
         run.put("source",Rows.one(db.queryForMap("select blocked from source_state where name='eis'")));
         progress(run,id);
+        if ("running".equals(run.get("status"))) {
+            // Оценка относится к формам текущего года. Страницы реестра, карантин и уже
+            // принятые редакции не увеличивают число оставшихся запросов.
+            var estimates = db.queryForList("""
+                with recent as (
+                    select started from request_log where run_id=? and purpose='Печатная форма'
+                    order by started desc limit 31
+                ), cadence as (
+                    select greatest(60,round(extract(epoch from max(started)-min(started))
+                        / nullif(count(*)-1,0)))::bigint seconds from recent
+                    having count(*)>=3 and max(started)>now()-interval '30 minutes'
+                )
+                select g.plan_year, count(*) remaining, cadence.seconds interval_seconds,
+                    count(*)*cadence.seconds remaining_seconds
+                from registry_progress g join registry_card c using(run_id,plan_year,pass)
+                cross join cadence
+                left join plan p on p.number=c.plan_number
+                where g.run_id=? and g.pass=1 and (g.finished or g.pages=0)
+                  and g.expected=g.found and (g.warning is null or g.pages=0)
+                  and (p.current_version is null or p.current_version<c.version)
+                  and not exists(select from import_item i where i.run_id=c.run_id
+                    and i.plan_year=c.plan_year and i.plan_number=c.plan_number)
+                  and not exists(select from import_scope s where s.run_id=g.run_id and s.plan_year=g.plan_year)
+                group by g.plan_year,cadence.seconds
+                """,id,id);
+            if (!estimates.isEmpty()) run.put("estimates",Rows.list(estimates));
+        }
         return run;
     }
 

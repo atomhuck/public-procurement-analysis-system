@@ -38,6 +38,7 @@ export type Receipt = {
 }
 export type Detail = Run & {
   observedAt: string
+  estimates?: { planYear: number; remaining: number; intervalSeconds: number; remainingSeconds: number }[]
   source: { blocked: boolean }
   registry: {
     pass: number
