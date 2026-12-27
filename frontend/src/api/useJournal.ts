@@ -5,7 +5,7 @@ import type { Run } from './imports'
 export const active = (run: Run) => run.status === 'running' || run.pending > 0
 
 /** Новый интервал начинается с успешного ответа. Скрытая вкладка не копит повторы. */
-export function useJournal<T>(path: string, ongoing: (data: T) => boolean) {
+export function useAutoRead<T>(path: string, ongoing: (data: T) => boolean, intervalMs = 10000) {
   const [revision, set] = useState(0)
   const state = useApi<T>(path, revision, true)
   const watch = !!state.data && ongoing(state.data) && !state.loading && !state.error
@@ -22,12 +22,14 @@ export function useJournal<T>(path: string, ongoing: (data: T) => boolean) {
       window.clearTimeout(timer)
       if (!document.hidden) refresh()
     }
-    if (!document.hidden) timer = window.setTimeout(refresh, 10000)
+    if (!document.hidden) timer = window.setTimeout(refresh, intervalMs)
     document.addEventListener('visibilitychange', visibility)
     return () => {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', visibility)
     }
-  }, [watch, state.data, path])
+  }, [watch, state.data, path, intervalMs])
   return state
 }
+
+export { useAutoRead as useJournal }

@@ -3,6 +3,7 @@ WORKDIR /ui
 COPY --from=frontend package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-fund --no-audit
 COPY --from=frontend . .
+ARG VITE_PREVIEW_AUTO_REFRESH=false
 RUN npm run build
 
 FROM maven:3.9.9-eclipse-temurin-21 AS deps
