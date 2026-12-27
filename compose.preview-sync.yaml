@@ -1,0 +1,16 @@
+services:
+  sync:
+    image: procurement-qa21-collector
+    entrypoint: [python, -B, /sync.py]
+    env_file: [./data/qa21/sync.env]
+    volumes: ["./ops/preview_sync.py:/sync.py:ro"]
+    networks: [source, target]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    logging:
+      options: {max-size: "2m", max-file: "2"}
+networks:
+  source: {external: true, name: procurement-live_default}
+  target: {external: true, name: procurement-preview21_default}
