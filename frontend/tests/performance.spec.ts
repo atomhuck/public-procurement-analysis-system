@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 
 // Измеряем переход от навигации до строки и отрисованной сводки, включая загрузку JS.
 test('Каталог из 1000 строк', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1366, height: 900 })
   expect(baseURL).toBe('http://127.0.0.1:18083')
   const times: number[] = []
   for (let i = -1; i < 20; i++) {

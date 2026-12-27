@@ -16,6 +16,7 @@ const queries = [
 const journal = ['', 'documents&page=1', 'documents&page=200', 'receipts&page=1', 'receipts&page=400']
 test('Измерения L и J', async ({ page, request, baseURL }) => {
   test.setTimeout(600000)
+  await page.setViewportSize({ width: 1366, height: 900 })
   expect(baseURL).toBe('http://127.0.0.1:18121')
   const api = '/api/v1/'
   expect((await (await request.get(api + 'catalog')).json()).summary.positions).toBe(100000)

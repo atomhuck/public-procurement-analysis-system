@@ -76,6 +76,12 @@ export function Drawer({
         if (e.target === ref.current) dismiss()
       }}
       onKeyDown={(e) => {
+        // Обрабатываем Escape до отложенного cancel, чтобы второй Escape не закрыл уже новую панель.
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          dismiss()
+          return
+        }
         if (e.key !== 'Tab') return
         const items = Array.from(
           ref.current!.querySelectorAll<HTMLElement>('a,button:enabled,input:enabled,select:enabled'),
