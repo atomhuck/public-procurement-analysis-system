@@ -1,4 +1,4 @@
-# Автономный показ MVP 2.0
+# Автономный показ MVP 2.1
 
 ## Подготовка
 
@@ -94,3 +94,22 @@ try {
 ## Проверка рабочего места
 
 На отдельном пилоте с заданным PILOT_PORT запустите `npm --prefix frontend run test:e2e` и `npm --prefix frontend run test:21`. Сценарий повторного чтения имитирует сбой и проверяет сохранение страницы. Для измерения на большой выборке см. [подготовку базы](../tests/demo/README.md).
+
+## Большой каталог и журнал
+
+Используйте [инструкцию к генератору](../tests/demo/README.md). При подготовке учебной конфигурации выше замените имя проекта на `procurement-qa21`, порт на `18121` и создайте отдельный пустой том. Для этих серий вместо baseline и revision выполните из корня следующие команды после запуска app.
+
+```powershell
+$env:PILOT_PORT = '18121'
+python -m unittest discover -s tests/demo -p test_scale.py
+python tests/demo/scale.py
+npm.cmd --prefix frontend run test:21
+npm.cmd --prefix frontend run performance:21
+$env:QA_FRAMES = '1'
+Push-Location frontend
+node node_modules/@playwright/test/cli.js test tests/motion21.spec.ts
+Pop-Location
+Remove-Item Env:QA_FRAMES
+```
+
+Сценарии записи запускайте отдельно на 18081 с UI_PHASE=baseline, затем UI_PHASE=revision. На каждой фазе из frontend выполните `node node_modules/@playwright/test/cli.js test tests/monitor21.spec.ts tests/monitoring.spec.ts`. Новый повтор цикла требует чистого стенда. Измерения выполняйте последовательно. Сравнение смотрите в [отчёте](performance.md).
