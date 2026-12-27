@@ -8,6 +8,29 @@ import org.springframework.dao.DataAccessException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UpgradeTest extends SchemaTest {
+    /** Обе версии используют V12. При повторном старте проверяем контрольные суммы Flyway
+     * и логический состав пользовательских данных, включая время прочтения. */
+    @Test void reopeningV12KeepsDataAndMigrations() {
+        assertEquals("12",flyway.info().current().getVersion().getVersion());
+        var before = manifest();
+        flyway.validate();
+        assertEquals(0,flyway.migrate().migrationsExecuted);
+        assertEquals(before,manifest());
+    }
+
+    private java.util.Map<String,String> manifest() {
+        var result = new java.util.TreeMap<String,String>();
+        for (String table : java.util.List.of("flyway_schema_history","plan_version","position",
+                "position_event","subscription","notification","notification_reason","favorite")) {
+            // Фиксированный список таблиц, стабильный порядок независимо от физического хранения.
+            result.put(table,jdbc.queryForObject("""
+                select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by to_jsonb(t)::text),''))
+                from %s t
+                """.formatted(table),String.class));
+        }
+        return result;
+    }
+
     @Test void existingVolumeIsClosedUntilReconciliation() {
         var admin = new JdbcTemplate(role(db.getUsername()));
         admin.execute("create database old_volume owner eis_owner");
