@@ -11,9 +11,9 @@ import re
 import sys
 from uuid import UUID
 import psycopg
-from .eis import browser, checked, discover, page_html
+from .eis import timeout_page, browser, checked, discover, page_html
 from .repository import publish, record, signal, Pending
-from .pacing import Blocked
+from .pacing import Blocked, WindowClosed, window
 
 
 def arguments():
@@ -73,6 +73,11 @@ def cached(meta):
     for path in sorted(root.glob("*/manifest.json")):
         try:
             old, html = local(path)
+            if "превышен лимит времени ожидания" in html[:4096].casefold():
+                from bs4 import BeautifulSoup
+                title = BeautifulSoup(html, "lxml").title
+                if title and timeout_page(title.get_text()):
+                    continue
             if all(old[k] == meta[k] for k in ("year", "org", "version", "number", "url")):
                 return old, html
         except (ValueError, KeyError, OSError):
@@ -92,20 +97,29 @@ def online(db, run, args):
                 finish(db, run, year, stats)
             return None if cards else "Планы не найдены"
 
-        from .registry import scan
+        from .registry import scan, backlog, persist
         for year in args.years:
             single = copy(args)
             single.years = [year]
-            cards = discover(page, db, run, single)
-            stats = args.coverage[year] = single.coverage[year]
+            saved = backlog(db, args, year)
+            if saved:
+                source, cards = saved
+                stats = args.coverage[year] = dict(
+                    pages=0, found=len(cards), expected=len(cards), exhausted=False,
+                    limited=True, confirmedEmpty=False,
+                    warning=f"Продолжение по описи запуска № {source}. Нужна свежая сверка")
+                persist(db, run, year, 1, stats, cards, done=False)
+            else:
+                cards = discover(page, db, run, single)
+                stats = args.coverage[year] = single.coverage[year]
             # Повторно обрабатываем сначала обновления известных планов.
             known = dict(db.execute("select number,current_version from known_plans").fetchall())
             cards.sort(key=lambda r: r["number"] not in known)
             complete = process_cards(page, db, run, args, cards)
-            if not complete:
+            if not complete and not saved:
                 stats["limited"] = True
                 stats["warning"] = "Окно сбора завершено. Продолжение в следующем запуске"
-            elif not stats.get("warning"):
+            elif not saved and not stats.get("warning"):
                 check = {}
                 again = scan(page, db, run, single, year, check, 2)
                 stats["pages"] += check["pages"]
@@ -154,7 +168,11 @@ def process_cards(page, db, run, args, cards):
                 m, html = reuse
             else:
                 downloaded += 1
-                html = page_html(page, db, run, m["url"], "Печатная форма")
+                try:
+                    with window(getattr(args, "deadline", None)):
+                        html = page_html(page, db, run, m["url"], "Печатная форма")
+                except WindowClosed:
+                    return False
                 m["fetched"] = datetime.now(timezone.utc).isoformat()
                 snapshot(m, html)
             print(publish(db, run, m, html, args.mode), flush=True)

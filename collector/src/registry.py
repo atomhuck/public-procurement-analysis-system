@@ -165,3 +165,48 @@ def scan(page, db, run, args, year, stats, phase=1):
     stats["confirmedEmpty"] = stats["exhausted"] and not found and stats["expected"] == 0
     persist(db,run,year,phase,stats,[],True)
     return found
+
+def backlog(db, args, year):
+    """Только для длительного наполнения. Старая опись никогда не подтверждает охват."""
+    if not hasattr(args, "day") or not hasattr(args, "deadline"):
+        return None
+    import time
+    from .pacing import MIN_SECONDS
+
+    # Источником остаётся последний реальный обход, копии с нулём страниц не продлевают TTL.
+    row = db.execute("""
+        select g.run_id,g.expected,g.found,g.finished,g.warning,g.minimum
+        from registry_progress g join import_run r on r.id=g.run_id
+        join schedule_run s on s.run_id=r.id and s.job='eis'
+        where g.plan_year=%s and g.pass=1 and g.pages>0 and r.mode='discover'
+          and r.started>now()-interval '54 hours' and r.status<>'running'
+        order by g.run_id desc limit 1
+        """, (year,)).fetchone()
+    if not row:
+        return None
+    source, expected, found, finished, warning, minimum = row
+    if not finished or warning or not found or found != expected or (minimum or 0) > found:
+        return None
+    cards = db.execute("""
+        select c.plan_number,c.version,c.metadata,k.current_version
+        from registry_card c left join known_plans k on k.number=c.plan_number
+        where c.run_id=%s and c.plan_year=%s and c.pass=1 order by c.plan_number
+        """, (source, year)).fetchall()
+    if len(cards) != found or any(not valid_card(m, key, version, year)
+                                  for key, version, m, _ in cards):
+        return None
+    remaining = sum(current is None or current < version for _, version, _, current in cards)
+    if remaining * MIN_SECONDS <= max(0, args.deadline - time.time()):
+        return None
+    return source, [m for _, _, m, _ in cards]
+
+
+def valid_card(meta, number, version, year):
+    """Сверяем ключи и адрес из сохранённой описи перед повторным использованием."""
+    if not isinstance(meta, dict) or any(not isinstance(meta.get(k), str)
+                                         for k in ("customer","org","url","card")):
+        return False
+    return (meta.get("region") == "61" and meta.get("year") == year
+            and meta.get("number") == number and meta.get("version") == version
+            and meta["url"].startswith(eis.BASE + "os/printForm/view.html?printFormId=")
+            and meta["card"].startswith(eis.BASE))

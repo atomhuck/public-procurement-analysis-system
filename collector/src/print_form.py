@@ -50,8 +50,11 @@ def parse(html: str, year: int, meta: dict | None = None) -> tuple[list, list]:
             continue
         if len(v) < 2 or not (re.fullmatch(r"\d{4,}", v[0]) or re.fullmatch(r"\d{36}", v[1])):
             continue
-        if len(v) < 11 or not v[0] or not re.fullmatch(r"\d{36}", v[1]) or v[1] in seen:
-            raise ValueError("Повтор ИКЗ или неполная строка")
+        if len(v) < 11 or not v[0] or not re.fullmatch(r"\d{36}", v[1]):
+            raise ValueError("Неполная строка или неверный ИКЗ")
+        if v[1] in seen:
+            # Повтор может входить в контрольный итог. Удалять его автоматически нельзя.
+            raise ValueError("Повтор ИКЗ в печатной форме. Требуется сверка с ЕИС")
         seen.add(v[1])
         codes = {}
         labels = list(cells[3].stripped_strings)

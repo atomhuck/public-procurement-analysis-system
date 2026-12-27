@@ -9,7 +9,7 @@ from urllib.parse import urlsplit, urljoin, urlencode, parse_qs
 
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright, Error
-from .pacing import reserve, fetch, Blocked
+from .pacing import reserve, fetch, Blocked, feedback
 
 BASE = "https://zakupki.gov.ru/epz/orderplan/"
 REGISTRY = BASE + "search/results.html"
@@ -70,13 +70,31 @@ def page_html(page, db, run: int, url: str, purpose: str) -> str:
             checked(page.url)
             if page.locator("iframe[src*='captcha'],input[name='captcha']").count():
                 raise Blocked("Требуется ручная проверка")
+            # ЕИС иногда возвращает служебную HTML-страницу с HTTP 200.
+            if timeout_page(page.title()):
+                raise TimeoutError("ЕИС вернула страницу тайм-аута")
             return 200, page.content(), 0
         except Error as ex:
             if "CERT_" in str(ex):
                 raise Blocked("Не подтверждён TLS-сертификат ЕИС") from None
             raise TimeoutError("Не удалось открыть ЕИС") from None
 
-    return fetch(lambda: reserve(db, run, purpose), visit)
+    def observe(status, elapsed):
+        gap = feedback.observe(status, elapsed)
+        if db is not None and gap > 60:
+            # Retry-After и уже зарезервированный интервал имеют приоритет.
+            db.execute("""
+                update source_state set next_allowed=greatest(next_allowed,
+                    (select max(started) from request_log) + %s * interval '1 second')
+                where name='eis'
+                """, (gap,))
+
+    return fetch(lambda: reserve(db, run, purpose), visit, observe=observe)
+
+
+def timeout_page(title):
+    """Точный заголовок важен, фраза в описании закупки не считается ошибкой."""
+    return " ".join(title.split()).casefold().rstrip(".") == "превышен лимит времени ожидания"
 
 
 def search_url(year=None, page=1, number=""):
