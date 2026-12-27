@@ -76,3 +76,39 @@ for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1366, 1440])
       await bounds(page, width + '-text')
     }
   })
+
+test('Контраст текста, границ и фокуса на базовых поверхностях', async ({ page }) => {
+  await page.goto('/')
+  const colors = await page.evaluate(() => {
+    const css = getComputedStyle(document.documentElement)
+    return ['--ink', '--sub', '--blue', '--nav', '--wash', '--paper'].map((name) =>
+      css.getPropertyValue(name).trim(),
+    )
+  })
+  // Приводим каналы sRGB к линейной яркости до сравнения поверхностей.
+  function luminance(hex: string) {
+    if (hex.length === 4) hex = '#' + Array.from(hex.slice(1), (ch) => ch + ch).join('')
+    const channels = hex
+      .slice(1)
+      .match(/../g)!
+      .map((x) => parseInt(x, 16) / 255)
+      .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+  }
+  function ratio(a: string, b: string) {
+    const x = luminance(a),
+      y = luminance(b)
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+  }
+  const [ink, sub, blue, nav, wash, paper] = colors
+  for (const text of [ink, sub, blue])
+    for (const bg of [paper, wash]) expect(ratio(text, bg)).toBeGreaterThanOrEqual(4.5)
+  expect(ratio('#c4d6e5', nav)).toBeGreaterThanOrEqual(4.5)
+  for (const [color, bg] of [
+    ['#134f99', paper],
+    ['#89edda', nav],
+    ['#74859a', paper],
+    ['#78879a', paper],
+  ])
+    expect(ratio(color, bg)).toBeGreaterThanOrEqual(3)
+})
