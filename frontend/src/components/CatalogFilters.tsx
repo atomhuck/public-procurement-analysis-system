@@ -7,7 +7,7 @@ export function Profiles({ value, change }: { value?: string; change?: (v: strin
     <label>
       Направление
       <select
-        key={data?.length}
+        key={change ? 'controlled' : data?.length}
         name="profile"
         value={change ? value : undefined}
         defaultValue={change ? undefined : value}

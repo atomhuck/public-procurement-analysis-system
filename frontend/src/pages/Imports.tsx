@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { date } from '../api/client'
 import { labels, type Journal, type Detail } from '../api/imports'
@@ -65,7 +66,9 @@ export function ImportCard() {
       <p>
         {r.note} {r.discoveryWarning}
       </p>
-      <small>Сводка на {date(r.observedAt)} · Москва</small>
+      <small>
+        <Icon name="time" /> Сводка на {date(r.observedAt)} · Москва
+      </small>
       {error && <State error={error} />}
       {r.source.blocked && <p role="alert">Сбор остановлен. Нужна проверка оператора.</p>}
       {!r.registry.length && <p>Нет сведений о проходах реестра.</p>}

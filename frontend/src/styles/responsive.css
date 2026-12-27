@@ -1,0 +1,398 @@
+/* Сетка не зависит от длины ИКЗ, идентификатора доставки или названия. */
+.layout {
+  grid-template-columns: 212px minmax(0, 1fr);
+}
+main {
+  padding-inline: clamp(24px, 2vw, 32px);
+}
+main a:not(.strong),
+.skip,
+label.check {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  gap: 6px;
+  vertical-align: middle;
+}
+main a[aria-current='page'] {
+  box-shadow: inset 0 -3px var(--blue);
+  font-weight: 600;
+}
+:focus-visible {
+  outline: 3px solid #134f99;
+  outline-offset: 2px;
+}
+aside :focus-visible {
+  outline-color: #89edda;
+}
+fieldset,
+.line > *,
+.row > *,
+.grid > *,
+.pair > *,
+.years > *,
+.metrics > *,
+#lookup input {
+  min-width: 0;
+}
+fieldset,
+button,
+select,
+input,
+.line > *,
+.actions > *,
+pre {
+  max-width: 100%;
+}
+fieldset {
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  margin: 12px 0;
+  padding: 12px;
+}
+input,
+select {
+  border-color: #78879a;
+}
+button[aria-disabled='true'] {
+  cursor: wait;
+}
+#status.shown {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  color: #075448;
+  background: #e2f6f1;
+  margin: 12px 0;
+  border-radius: 8px;
+}
+.listing .row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) 68px minmax(100px, 1fr);
+}
+.listing .strong {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.listing .row small {
+  margin-top: 5px;
+}
+.listing .row.head span:last-child {
+  text-align: right;
+}
+.caption a:hover .glyph {
+  transform: translateX(3px);
+}
+header a:hover .glyph-bell {
+  transform: rotate(10deg);
+}
+.facts .funds {
+  margin-block: 18px;
+  border-top: 1px solid var(--stroke);
+  padding-top: 14px;
+}
+.facts .funds strong {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .facts .funds {
+    animation: row-in var(--dur-base) var(--ease-out) var(--stagger) backwards;
+  }
+  .facts {
+    animation: row-in var(--dur-base) var(--ease-out);
+  }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .layout {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  aside {
+    padding: 10px 4px;
+  }
+  aside a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 12px 0;
+    font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  aside .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  aside small {
+    display: none;
+  }
+  aside b {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+  }
+}
+@media (max-width: 1023px) {
+  .layout {
+    display: block;
+  }
+  header .intro {
+    display: none;
+  }
+  header a {
+    margin-left: auto;
+  }
+  nav {
+    display: block;
+    overflow: visible;
+  }
+  aside a {
+    white-space: normal;
+  }
+  aside .brand {
+    margin-bottom: 10px;
+  }
+}
+@media (max-width: 800px) {
+  main {
+    padding-inline: 16px;
+  }
+  .listing .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  .listing .row > :nth-child(n + 3) {
+    border-top: 1px solid var(--stroke);
+    padding-top: 10px;
+  }
+  .listing .row:not(.head) {
+    align-items: start;
+  }
+  .listing .row b {
+    font-size: 16px;
+  }
+  .listing .strong {
+    font-size: 16px;
+  }
+  #subscribe span {
+    font-size: 13px;
+  }
+  #lookup {
+    padding-left: 8px;
+  }
+  #lookup input {
+    font-size: 16px;
+    padding-inline: 4px;
+  }
+  .line:has(h1) button.primary {
+    width: 100%;
+  }
+  .facts {
+    padding: 14px;
+  }
+  .years {
+    gap: 8px;
+    padding: 10px;
+  }
+  .years dd {
+    font-size: 17px;
+  }
+  .years dt {
+    min-height: 2.8em;
+  }
+  .region {
+    font-size: 12px;
+  }
+  h1 {
+    font-size: 22px;
+  }
+}
+@media (max-width: 530px) {
+  .region {
+    display: none;
+  }
+  header {
+    flex-wrap: nowrap;
+    padding-inline: 0;
+    gap: 6px;
+    min-height: 60px;
+    background: transparent;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .listing .metrics strong {
+    font-size: 18px;
+  }
+  .listing select {
+    margin-left: 0;
+    flex: 1;
+  }
+  .listing .line {
+    gap: 8px;
+  }
+  .pager {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+}
+/* Диалог занимает доступный экран. Внутренний скролл не передаётся фону. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog {
+  background: transparent;
+  color: inherit;
+  width: 100%;
+  height: var(--viewport, 100dvh);
+  max-width: none;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  overflow: hidden;
+}
+dialog[open] {
+  display: flex;
+  justify-content: flex-end;
+}
+dialog::backdrop {
+  background: transparent;
+}
+dialog:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(10 32 56 / 0.46);
+  pointer-events: none;
+}
+#surface {
+  position: relative;
+  background: white;
+  width: min(100%, 440px);
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px calc(18px + env(safe-area-inset-bottom));
+  box-shadow: 0 10px 32px #10294230;
+  overflow-wrap: anywhere;
+}
+.drawerTitle {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: inherit;
+  padding: 8px;
+}
+#surface :focus-visible {
+  scroll-margin-block: 72px 16px;
+}
+#surface .filterPane {
+  border: 0;
+  padding: 8px;
+}
+dialog[data-mode='menu'] {
+  justify-content: flex-start;
+}
+dialog[data-mode='menu'] #surface {
+  background: var(--nav);
+  color: white;
+  width: min(340px, 100%);
+}
+dialog[data-mode='menu'] aside {
+  padding: 4px 8px;
+  overflow: visible;
+}
+@media (max-width: 767px) {
+  dialog[open] {
+    align-items: flex-end;
+    justify-content: center;
+  }
+  #surface,
+  dialog[data-mode='menu'] #surface {
+    width: min(100%, 516px);
+    height: auto;
+    max-height: calc(100% - 16px);
+    border-radius: 16px 16px 0 0;
+  }
+}
+
+aside .brand {
+  min-height: 44px;
+}
+#lookup button {
+  flex: none;
+  white-space: nowrap;
+}
+#lookup input {
+  flex: 1;
+}
+#chips {
+  margin-bottom: 8px;
+}
+.listing .row.head {
+  align-items: center;
+}
+@media (min-width: 1280px) {
+  .catalogGrid {
+    align-items: start;
+  }
+}
+@media (max-width: 530px) {
+  #lookup input {
+    font-size: 14px;
+  }
+}
+
+/* В широком окне поиск занимает левую часть белой верхней строки. */
+@media (min-width: 1024px) {
+  main:has(#lookup) {
+    position: relative;
+  }
+  main:has(#lookup) header .intro {
+    display: none;
+  }
+  main:has(#lookup) header .region {
+    max-width: 245px;
+  }
+  main #lookup {
+    position: absolute;
+    top: 13px;
+    left: calc(clamp(24px, 2vw, 32px) + 16px);
+    width: calc(100% - 415px);
+    max-width: 770px;
+  }
+}
+main a:not(.strong):focus-visible {
+  outline-offset: 1px;
+}
+.listing .caption {
+  margin-block: 4px;
+}
+.listing .metrics {
+  margin-bottom: 4px;
+}
+.listing .table {
+  margin-top: 6px;
+}
+.listing .metrics strong {
+  margin-top: 5px;
+}
+.listing .row.head {
+  padding-block: 10px;
+}
+.line button.link,
+button:not(.primary):not(.link),
+#lookup {
+  border-color: #74859a;
+}
+#filters .primary {
+  border-color: #406ba0;
+}
+small .glyph {
+  vertical-align: middle;
+}

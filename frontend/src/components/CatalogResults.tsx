@@ -67,13 +67,16 @@ export function CatalogResults({ result: r }: { result: CatalogResult }) {
       </section>
       <p className="caption">
         Проверенных планов · {r.coverage.plans}　 Устаревших · {r.coverage.outdated}　 Загрузка ·{' '}
-        {r.coverage.loaded || 'нет данных'}　<Link to="/imports">{r.coverage.lastRun || 'Журнал'}</Link>
+        {r.coverage.loaded || 'нет данных'}　
+        <Link to="/imports">
+          Проверить охват <Icon name="arrow" />
+        </Link>
       </p>
       <div className="table">
         <div className="row head">
           <span>Предмет закупки</span>
           <span>Заказчик</span>
-          <span>Год</span>
+          <span>Год позиции</span>
           <span>Финансирование</span>
         </div>
         {r.items.map((p, index) => (
@@ -93,7 +96,8 @@ export function CatalogResults({ result: r }: { result: CatalogResult }) {
                 {p.title || 'Без названия'}
               </Link>
               <small>
-                План {p.planYear} · № {p.number} · Ред. {p.version} · {date(p.published)}
+                <Icon name="group" /> План {p.planYear} · № {p.number} · Ред. {p.version} ·{' '}
+                {date(p.published)}
               </small>
               <small>ОКПД2 · {String(p.codes || 'Не указано')}</small>
               {p.reasons && <small className="accent">{p.reasons}</small>}

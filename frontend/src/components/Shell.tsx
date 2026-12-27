@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { Drawer, useCompact } from './Drawer'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Icon } from './Icon'
 import mark from '../assets/mark.svg'
@@ -21,46 +22,65 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (url.pathname !== '/' || !document.activeElement?.classList.contains('strong')) window.scrollTo(0, 0)
   }, [url])
+  const compact = useCompact(1023)
+  const [opened, open] = useState(false)
+  useEffect(() => open(false), [compact, url])
+  const navigation = (
+    <aside>
+      <Link className="brand" to="/">
+        <img src={mark} width="40" height="40" alt="" />
+        Планы закупок
+      </Link>
+      <nav aria-label="Разделы">
+        {menu.map(([path, key, name]) => (
+          <NavLink
+            key={path}
+            to={path}
+            end={path === '/'}
+            className={({ isActive }) =>
+              isActive || (path === '/' && url.pathname.startsWith('/positions/')) ? 'active' : ''
+            }
+          >
+            <Icon name={key} />
+            {name}
+            {path === '/notifications' && !!unread && <b>{unread}</b>}
+          </NavLink>
+        ))}
+      </nav>
+      <small>
+        Локальное рабочее место
+        <br />
+        44-ФЗ · Ростовская область
+      </small>
+    </aside>
+  )
   return (
     <div className="layout">
       <a className="skip" href="#main">
         К содержанию
       </a>
-      <aside>
-        <Link className="brand" to="/">
-          <img src={mark} width="40" height="40" alt="" />
-          Планы закупок
-        </Link>
-        <nav aria-label="Разделы">
-          {menu.map(([path, key, name]) => (
-            <NavLink
-              key={path}
-              to={path}
-              end={path === '/'}
-              className={({ isActive }) =>
-                isActive || (path === '/' && url.pathname.startsWith('/positions/')) ? 'active' : ''
-              }
-            >
-              <Icon name={key} />
-              {name}
-              {path === '/notifications' && !!unread && <b>{unread}</b>}
-            </NavLink>
-          ))}
-        </nav>
-        <small>
-          Локальное рабочее место
-          <br />
-          44-ФЗ · Ростовская область
-        </small>
-      </aside>
+      {compact
+        ? opened && (
+            <Drawer mode="menu" close={() => open(false)}>
+              {navigation}
+            </Drawer>
+          )
+        : navigation}
       <main id="main" tabIndex={-1}>
         <header>
-          <span>Мониторинг планов-графиков</span>
+          {compact && (
+            <button aria-label="Меню" aria-expanded={opened} onClick={() => open(true)}>
+              <Icon name="menu" />
+            </button>
+          )}
+          {compact && <img src={mark} width="36" height="36" alt="Планы закупок" />}
+          <span className="intro">Мониторинг планов-графиков</span>
           <span className="region">
             <Icon name="pin" /> Ростовская область · 44-ФЗ
           </span>
           <Link to="/notifications" aria-label="Входящие">
             <Icon name="bell" />
+            {compact && !!unread && <b>{unread}</b>}
           </Link>
         </header>
         {children}

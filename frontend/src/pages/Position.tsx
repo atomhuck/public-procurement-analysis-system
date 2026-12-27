@@ -19,7 +19,7 @@ export function Facts({ p }: { p: Row }) {
         </Link>
       </p>
       <p>
-        План {p.planNumber} · Ред. {p.version} · Строка {p.number} · {date(p.published)}
+        <Icon name="date" /> План {p.planNumber} · Ред. {p.version} · Строка {p.number} · {date(p.published)}
       </p>
       <p>ИКЗ {p.ikz}</p>
       <dl className="years">

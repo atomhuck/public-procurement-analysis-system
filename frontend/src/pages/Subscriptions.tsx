@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon'
 import { Confirmation } from '../components/Confirmation'
 import { useState, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -287,7 +288,10 @@ export default function Subscriptions() {
       <Title
         action={
           <Link id="subscribe" to="?new=1">
-            <span>Создать подписку</span>
+            <span>
+              <Icon name="subscribe" />
+              Создать подписку
+            </span>
           </Link>
         }
       >

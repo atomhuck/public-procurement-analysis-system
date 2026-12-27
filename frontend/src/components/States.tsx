@@ -13,7 +13,7 @@ export function State({ error }: { error?: ReadFailure }) {
       {error.message} <button onClick={error.retry}>Повторить</button>
     </div>
   ) : (
-    <p role="status" className={slow ? 'skeleton' : ''}>
+    <p role="status" aria-atomic="true" className={slow ? 'skeleton' : ''}>
       Получаем данные…
     </p>
   )

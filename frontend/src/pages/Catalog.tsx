@@ -1,3 +1,4 @@
+import { Drawer, useCompact } from '../components/Drawer'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { State, Title } from '../App'
@@ -30,6 +31,7 @@ export default function Catalog() {
       [min, max].some((s) => s && !/^\d{1,18}(?:\.\d{1,2})?$/.test(s)) ||
       (min && max && Number(min) > Number(max))
     ) {
+      toggle(true)
       warn('Проверьте границы суммы в рублях')
       return
     }
@@ -43,6 +45,18 @@ export default function Catalog() {
     set({})
     toggle(false)
   }
+  const compact = useCompact(1279)
+  useEffect(() => toggle(false), [compact])
+  const filters = (
+    <form id="filters" className="visible" onSubmit={apply}>
+      <CatalogFilters draft={draft} set={(key, value) => change({ ...draft, [key]: value })} reset={reset} />
+      {invalid && (
+        <p id="hint" role="alert">
+          {invalid}
+        </p>
+      )}
+    </form>
+  )
   const active = Object.entries(draftFrom(params))
   return (
     <>
@@ -51,7 +65,7 @@ export default function Catalog() {
         <input
           type="search"
           aria-label="Предмет закупки"
-          placeholder="Поиск по предмету закупки"
+          placeholder="Предмет закупки"
           value={draft.q || ''}
           onChange={(e) => change({ ...draft, q: e.target.value })}
         />
@@ -70,18 +84,13 @@ export default function Catalog() {
         Каталог позиций
       </Title>
       <div className="catalogGrid">
-        <form id="filters" className={open ? 'visible' : ''} onSubmit={apply}>
-          <CatalogFilters
-            draft={draft}
-            set={(key, value) => change({ ...draft, [key]: value })}
-            reset={reset}
-          />
-          {invalid && (
-            <p id="hint" role="alert">
-              {invalid}
-            </p>
-          )}
-        </form>
+        {compact
+          ? open && (
+              <Drawer mode="filters" close={() => toggle(false)}>
+                {filters}
+              </Drawer>
+            )
+          : filters}
         <section className="listing">
           <div className="line">
             <button className="toggleFilters" aria-expanded={open} onClick={() => toggle(!open)}>
