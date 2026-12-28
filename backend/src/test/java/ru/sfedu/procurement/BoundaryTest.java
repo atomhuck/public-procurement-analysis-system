@@ -10,6 +10,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверки на обеих сторонах барьера, включая сбои и совпадение имён. */
 class BoundaryTest extends NotificationTest {
+    @Test void zeroPlanCannotEraseKnownPositions() throws Exception {
+        start();
+        assertEquals("applied",send(packet(0,true)));
+        var empty=packet(1,false);
+        var snapshot=empty.withObject("/snapshot");
+        snapshot.putArray("positions");
+        var totals=snapshot.putArray("totals");
+        for(int i=0;i<5;i++) totals.add("0.00");
+        assertEquals("conflict",send(empty));
+        assertEquals(0,app.queryForObject("select current_version from plan",Integer.class));
+        assertEquals(0,count());
+    }
+
     @Test void queuedBeforeRuleDoesNotNotify() throws Exception {
         start();
         assertEquals("applied",send(packet(0,true)));

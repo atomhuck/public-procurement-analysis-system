@@ -37,6 +37,11 @@ public class AcceptRevision {
             boolean same=Objects.toString(v.get("published")).equals(Objects.toString(s.publishedDate()));
             return new Decision("duplicate",same?"Редакция уже принята":"Отличается дата публикации");
         }
+        // Не позволяем пустой редакции автоматически убрать ранее известные строки.
+        if(s.positions().isEmpty() && state.current()!=null && db.queryForObject(
+                "select exists(select from position where plan_number=? and version=?)",
+                Boolean.class,s.planNumber(),state.current()))
+            return new Decision("conflict","Пустая редакция после непустой. Требуется сверка с ЕИС");
         new PlanStore(db).insert(s,owner,hash,evidence);
         db.update("insert into monitor_scope(plan_year) values (?) on conflict do nothing",s.planYear());
         boolean ready=db.queryForObject("select state='ready' from monitor_scope where plan_year=?",Boolean.class,s.planYear());

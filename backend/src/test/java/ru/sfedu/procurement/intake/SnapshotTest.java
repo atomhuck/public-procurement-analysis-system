@@ -61,6 +61,16 @@ class SnapshotTest {
         assertThrows(IllegalArgumentException.class, () -> PlanSnapshot.read(node));
     }
 
+    @Test void emptyPlanRequiresFiveExplicitZeros() {
+        var node=body();
+        node.putArray("positions");
+        var totals=node.putArray("totals");
+        for(int i=0;i<5;i++) totals.add("0.00");
+        assertTrue(PlanSnapshot.read(node).positions().isEmpty());
+        totals.set(2,PlanSnapshot.JSON.nullNode());
+        assertThrows(IllegalArgumentException.class,()->PlanSnapshot.read(node));
+    }
+
     @Test void requiresWholeDocumentAndExplicitRevision() {
         reject(b -> b.remove("revision"));
         reject(b -> b.putNull("revision"));

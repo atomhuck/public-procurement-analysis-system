@@ -24,8 +24,11 @@ public final class SnapshotValidator {
         require(c!=null && filled(c.key()) && filled(c.name())
             && (c.inn()==null || c.inn().matches("[0-9]{10}([0-9]{2})?"))
             && (c.kpp()==null || c.kpp().matches("[0-9A-Z]{9}")),"INVALID_CUSTOMER");
-        require(s.positions()!=null && !s.positions().isEmpty() && s.totals()!=null
+        require(s.positions()!=null && s.totals()!=null
             && s.totals().size()==5 && s.totals().getFirst()!=null,"INCOMPLETE");
+        // Пять явных нулей в полной форме подтверждают нулевой план. Пропуск не равен нулю.
+        if(s.positions().isEmpty())
+            require(s.totals().stream().allMatch(v->v!=null && money(v).signum()==0),"INCOMPLETE");
         var periods=PlanSnapshot.periods(s.planYear());
         var seen=new HashSet<String>();
         var sums=new BigDecimal[5];
