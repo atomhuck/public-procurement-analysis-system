@@ -52,7 +52,7 @@ def test_timeout_and_valid_form(archive, monkeypatch):
 
     monkeypatch.setattr(q, "local", load)
     monkeypatch.setattr(q, "adapt", lambda *args: args)
-    assert q.prepare(KEY, archive)[1:] == ("форма", 0, "replay", "file")
+    assert q.prepare(KEY, archive)[1:] == ("форма", 0, "replay", "quarantine")
 
 
 def test_wrong_directory_hash(archive, monkeypatch):

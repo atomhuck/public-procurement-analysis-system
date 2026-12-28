@@ -80,7 +80,16 @@ public class InboxWorker {
         var evidence=new PlanStore.Evidence(UUID.fromString(b.path("deliveryId").asText()),
                 link(b.path("cardUrl").asText()),b.hasNonNull("printUrl")?link(b.get("printUrl").asText()):null,
                 OffsetDateTime.parse(b.path("fetchedAt").asText()),b.get("sha256").asText());
-        return accept.apply(snapshot,evidence,sequence,"live".equals(b.path("purpose").asText()));
+        // Обычный файловый replay остаётся тихим. Для автоповтора проверяем и запуск,
+        // и конверт, который без изменений переносится в копию MVP 2.1.
+        String purpose=b.path("purpose").asText();
+        var origin="live".equals(purpose)?AcceptRevision.Origin.LIVE:AcceptRevision.Origin.ARCHIVE;
+        if ("replay".equals(purpose) && "quarantine".equals(b.path("method").asText())
+                && "eis".equals(b.path("source").asText()) && Boolean.TRUE.equals(db.queryForObject(
+                "select exists(select from import_run where id=? and mode='file' and starts_with(note,?))",
+                Boolean.class,b.path("runId").asLong(),"Автоповтор карантина ")))
+            origin=AcceptRevision.Origin.QUARANTINE;
+        return accept.apply(snapshot,evidence,sequence,origin);
     }
 
     /** Разрешены только общедоступные ссылки без реквизитов доступа. */

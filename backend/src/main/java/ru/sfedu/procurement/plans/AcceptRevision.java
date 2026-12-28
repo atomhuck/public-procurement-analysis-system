@@ -8,6 +8,7 @@ import java.util.*;
 @Service
 public class AcceptRevision {
     /** Архив не участвует в рассылке даже при явном согласии на первичный сбор. */
+    public enum Origin { LIVE, ARCHIVE, QUARANTINE }
     public enum Publication { ARCHIVE, INITIAL, MONITORING }
     public interface Listener {
         void published(PlanSnapshot s,Integer previous,long sequence,Publication mode);
@@ -19,7 +20,7 @@ public class AcceptRevision {
         this.db=db;
         this.listeners=listeners;
     }
-    public Decision apply(PlanSnapshot s, PlanStore.Evidence evidence,long sequence,boolean live) {
+    public Decision apply(PlanSnapshot s, PlanStore.Evidence evidence,long sequence,Origin origin) {
         var state=RevisionState.observe(db,s.planNumber(),s.revision());
         if (state.year()!=null && state.year()!=s.planYear()) throw new IllegalArgumentException("YEAR");
         if (state.customer()!=null && !Boolean.TRUE.equals(db.queryForObject(
@@ -45,7 +46,12 @@ public class AcceptRevision {
         new PlanStore(db).insert(s,owner,hash,evidence);
         db.update("insert into monitor_scope(plan_year) values (?) on conflict do nothing",s.planYear());
         boolean ready=db.queryForObject("select state='ready' from monitor_scope where plan_year=?",Boolean.class,s.planYear());
-        var mode=!live?Publication.ARCHIVE:ready?Publication.MONITORING:Publication.INITIAL;
+        // Отложенная форма требует явного согласия даже после закрытия годового обхода.
+        var mode=switch(origin) {
+            case ARCHIVE -> Publication.ARCHIVE;
+            case QUARANTINE -> Publication.INITIAL;
+            case LIVE -> ready ? Publication.MONITORING : Publication.INITIAL;
+        };
         for (var listener:listeners) listener.published(s,state.current(),sequence,mode);
         return new Decision("applied",state.current()==null?"added":"updated");
     }

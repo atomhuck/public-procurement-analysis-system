@@ -10,6 +10,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверки на обеих сторонах барьера, включая сбои и совпадение имён. */
 class BoundaryTest extends NotificationTest {
+    /** Одна восстановленная позиция, два основания. Архив и повтор той же версии молчат. */
+    @Test void quarantineRequiresOptInEvenAfterScopeCloses() throws Exception {
+        start();
+        var c=Map.of("q","Работы 100","planYear","2027");
+        for(boolean enabled:List.of(false,true,true))
+            tx.execute(t->service.save(null,null,UUID.randomUUID(),
+                    new SubscriptionService.Rule("Тема",c,null,"active",enabled)));
+        run=writer.queryForObject("""
+            insert into import_run(mode,note) values ('file','Автоповтор карантина test') returning id
+            """,Long.class);
+        for(int i=1;i<=3;i++) {
+            var b=packet(0,false).put("purpose","replay").put("source","eis")
+                    .put("method",i==1?"file":"quarantine");
+            String number="00000000000000000"+i;
+            b.put("planNumber",number);
+            b.withObject("/snapshot").put("planNumber",number);
+            if(i==3) jdbc.update("update monitor_scope set state='ready',ready_at=now()");
+            assertEquals("applied",send(b));
+            assertEquals(i-1,count());
+            assertEquals("duplicate",send(b.put("deliveryId",UUID.randomUUID().toString())));
+            assertEquals(i-1,count());
+        }
+        assertEquals(List.of(2L,2L,3L,3L),app.queryForList(
+            "select subscription_id from notification_reason order by 1",Long.class));
+    }
+
     @Test void zeroPlanCannotEraseKnownPositions() throws Exception {
         start();
         assertEquals("applied",send(packet(0,true)));

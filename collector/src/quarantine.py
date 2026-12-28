@@ -1,4 +1,5 @@
 """Повтор локальных печатных форм без управления сетевым сборщиком."""
+from contextlib import closing
 import hashlib
 from pathlib import Path
 import re
@@ -64,7 +65,7 @@ def prepare(key, paths):
             matches.append((meta, html))
     if len(matches) != 1:
         raise ValueError("Нужна единственная форма с реквизитами из карантина")
-    return adapt(*matches[0], 0, "replay", "file")
+    return adapt(*matches[0], 0, "replay", "quarantine")
 
 
 def finish(db):
@@ -85,7 +86,7 @@ def finish(db):
 def tick(db):
     """Одна форма за цикл, одна служба на базу. Блокировка до закрытия соединения."""
     if not db.execute("select pg_try_advisory_lock(610048)").fetchone()[0] or not finish(db):
-        return
+        return 30
     tried = {row[0] for row in db.execute(
         "select note from import_run where mode='file' and starts_with(note,%s)", (PREFIX,))}
     for key in db.execute(CANDIDATES).fetchall():
@@ -106,9 +107,9 @@ def tick(db):
         with db.transaction():
             db.execute("set local lock_timeout='500ms'")
             if db.execute("select exists(select from intake_state where status in ('pending','retry'))").fetchone()[0]:
-                return
+                return 30
             if key not in db.execute(CANDIDATES).fetchall():
-                return
+                return 2
             number, version, year, url = key
             run, = db.execute("""
                 insert into import_run(mode,years,found,request_limit,note)
@@ -127,18 +128,32 @@ def tick(db):
                 time.sleep(0.5)
                 if finish(db):
                     break
-        return
+        return 2  # Один сигнал может соответствовать нескольким документам.
+    return 900  # Сверка после пропуска сигнала или появления файла в архиве.
+
+
+def listen(events):
+    # Сначала регистрируем LISTEN, затем проверяем накопившиеся записи.
+    # Отдельное соединение не теряет сигналы во время работы с файлами.
+    events.execute("listen eis_quarantine")
+    print("Ожидание событий карантина")
+    while True:
+        with psycopg.connect(autocommit=True, connect_timeout=5) as db:
+            delay = tick(db)
+        with closing(events.notifies(timeout=delay, stop_after=1)) as signals:
+            if next(signals, None) is not None:
+                print("Получен сигнал карантина")
 
 
 def main():
     while True:
         try:
-            # Закрытие соединения освобождает блокировку даже при сбое.
-            with psycopg.connect(autocommit=True, connect_timeout=5) as db:
-                tick(db)
+            with psycopg.connect(autocommit=True, connect_timeout=5,
+                                 application_name="quarantine_listener") as events:
+                listen(events)
         except psycopg.Error as error:
             print("Ошибка проверки карантина", type(error).__name__)
-        time.sleep(60)
+            time.sleep(30)
 
 
 if __name__ == "__main__":
