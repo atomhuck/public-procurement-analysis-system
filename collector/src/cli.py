@@ -27,6 +27,7 @@ def arguments():
     search.add_argument("--max-pages", type=int, default=None)
     search.add_argument("--max-plans", type=int, default=None)
     search.add_argument("--max-new", type=int)
+    search.add_argument("--resume-run", type=int, help="После проверки оператором продолжить один год по сохранённой описи")
     modes.add_parser("schedule")
     modes.add_parser("resume")
     modes.add_parser("retry").add_argument("--delivery-id", type=UUID, required=True)
@@ -101,7 +102,7 @@ def online(db, run, args):
         for year in args.years:
             single = copy(args)
             single.years = [year]
-            saved = backlog(db, args, year)
+            saved = getattr(args, "checkpoint", None) or backlog(db, args, year)
             if saved:
                 source, cards = saved
                 stats = args.coverage[year] = dict(
@@ -183,6 +184,41 @@ def process_cards(page, db, run, args, cards):
     return True
 
 
+def prepare_resume(db, args, now):
+    """Ручное подтверждение конкретной остановки. Суточная запись и время слота сохраняются."""
+    from datetime import timedelta
+    from .registry import backlog
+    from .schedule import config
+
+    settings = config(os.environ)
+    if (len(args.years) != 1 or args.years[0] not in settings.years
+            or any((args.max_new, args.max_pages, args.max_plans))):
+        raise ValueError("Укажите один год расписания без лимитов")
+    local = now.astimezone(settings.zone)
+    hour, minute = map(int, settings.at.split(":"))
+    slot = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if local >= slot:
+        slot += timedelta(days=1)
+    args.deadline = (slot - timedelta(minutes=5)).timestamp()
+    if args.deadline <= now.timestamp():
+        raise ValueError("Слишком близко следующее суточное окно")
+    # Не снимаем паузу после CAPTCHA, HTTP 403/429, ошибки TLS или другого запуска.
+    eligible, = db.execute("""
+        select exists(select from import_run r join registry_progress s on s.run_id=r.id
+          where r.id=%s and r.id=(select max(id) from import_run) and r.mode='discover'
+            and r.status='error' and r.note='Штатная проверка не завершилась'
+            and s.plan_year=%s and s.pass=1 and not s.finished)
+          and not exists(select from intake_state where status in ('pending','retry'))
+          and exists(select from source_state where name='eis' and blocked and next_allowed<=now())
+        """, (args.resume_run, args.years[0])).fetchone()
+    if not eligible:
+        raise ValueError("Проверьте причину, очередь, номер запуска и паузу ЕИС")
+    args.checkpoint = backlog(db, args, args.years[0])
+    if not args.checkpoint:
+        raise ValueError("Нет подходящей описи для продолжения")
+    print("Проверена опись", args.checkpoint[0], "планов", len(args.checkpoint[1]), flush=True)
+
+
 def execute(db, args):
     if db.execute("select version from intake_protocol").fetchone() != (1,):
         raise ValueError("Приём редакций недоступен")
@@ -199,6 +235,15 @@ def execute(db, args):
         db.execute("update source_state set blocked=false,blocked_at=null where name='eis'")
         print("Пауза снята. Интервал сохранён. Запустите discover для продолжения.")
         return 0
+    if getattr(args, "resume_run", None) is not None:
+        if os.getenv("PILOT_OFFLINE") == "1":
+            return 2
+        try:
+            prepare_resume(db, args, datetime.now(timezone.utc))
+        except ValueError as err:
+            print(err)
+            return 2
+        db.execute("update source_state set blocked=false,blocked_at=null where name='eis'")
     if args.mode != "file" and (os.getenv("PILOT_OFFLINE") == "1" or
             db.execute("select blocked from source_state where name='eis'").fetchone()[0]):
         print("Сетевой сбор приостановлен")

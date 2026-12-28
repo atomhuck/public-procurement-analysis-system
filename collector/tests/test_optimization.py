@@ -83,3 +83,27 @@ def test_reject_incomplete_or_unnecessary_checkpoint():
     assert registry.backlog(db, args, 2026) is None
     db.execute.return_value.fetchone.return_value = (2, 1, 1, True, "ошибка", 1)
     assert registry.backlog(db, args, 2026) is None
+
+@pytest.mark.parametrize("eligible,saved", [(False, None), (True, None), (True, (26, [{}]))])
+def test_operator_checkpoint(monkeypatch, eligible, saved):
+    """Проверка допуска ничего не пишет и не присваивает ручному запуску день расписания."""
+    from datetime import datetime, timezone
+    monkeypatch.setenv("MONITOR_YEARS", "2027,2026")
+    monkeypatch.setenv("MONITOR_TIME", "02:00")
+    monkeypatch.setenv("MONITOR_ZONE", "Europe/Moscow")
+    db = Mock()
+    db.execute.return_value.fetchone.return_value = (eligible,)
+    args = SimpleNamespace(years=[2026], resume_run=27, max_pages=None, max_new=None, max_plans=None)
+    monkeypatch.setattr(registry, "backlog", Mock(return_value=saved))
+    now = datetime(2026, 12, 28, 10, tzinfo=timezone.utc)
+    if saved:
+        cli.prepare_resume(db, args, now)
+        assert args.checkpoint == saved and not hasattr(args, "day")
+        assert args.deadline == datetime(2026, 12, 28, 22, 55, tzinfo=timezone.utc).timestamp()
+    else:
+        with pytest.raises(ValueError):
+            cli.prepare_resume(db, args, now)
+    assert db.execute.call_count == 1
+    assert registry.backlog.call_count == int(eligible)
+    with pytest.raises(ValueError):
+        cli.prepare_resume(db, args, now.replace(hour=22, minute=58))
