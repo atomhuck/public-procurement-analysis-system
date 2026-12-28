@@ -14,6 +14,7 @@ def archive(tmp_path, monkeypatch):
         path = tmp_path / KEY[0] / "5" / (digit * 64) / "manifest.json"
         path.parent.mkdir(parents=True)
         path.touch()
+        path.with_name("form.html").touch()
         paths.append(path)
 
     def form(path):
@@ -51,8 +52,11 @@ def test_timeout_and_valid_form(archive, monkeypatch):
         return meta, html
 
     monkeypatch.setattr(q, "local", load)
-    monkeypatch.setattr(q, "adapt", lambda *args: args)
-    assert q.prepare(KEY, archive)[1:] == ("форма", 0, "replay", "quarantine")
+    def convert(*args):
+        assert args[1:] == ("форма", 0, "replay", "quarantine")
+        return {"snapshot": {"customer":{"inn":"6100000000"}, "positions":[]}}
+    monkeypatch.setattr(q, "adapt", convert)
+    assert q.prepare(KEY, archive)["snapshot"]["positions"] == []
 
 
 def test_wrong_directory_hash(archive, monkeypatch):
@@ -71,3 +75,21 @@ def test_outstanding_receipt_blocks_next_job():
             return [(1, None)]
 
     assert q.finish(Waiting()) is False
+
+def test_header_fallback_verifies_customer(archive, monkeypatch):
+    def convert(*args, parser=None):
+        if not parser:
+            raise ValueError("Неполная строка")
+        assert parser is q.alternate
+        return {"snapshot": {"customer":{"inn":None}, "positions":[]}}
+    monkeypatch.setattr(q, "adapt", convert)
+    with pytest.raises(ValueError, match="ИНН"):
+        q.prepare(KEY, archive[:1])
+
+
+def test_missing_file_changes_marker(archive):
+    before = q.marker(KEY, archive)
+    archive[0].with_name("form.html").unlink()
+    assert q.marker(KEY, archive) != before
+    with pytest.raises(ValueError, match="Нет файла"):
+        q.prepare(KEY, archive[:1])

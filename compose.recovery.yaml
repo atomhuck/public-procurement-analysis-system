@@ -34,9 +34,14 @@ services:
       PGUSER: eis_writer
       PGDATABASE: procurement
       PGPASSWORD: ${WRITER_PASSWORD:?Configure writer}
-      PILOT_OFFLINE: "1"
+      QUARANTINE_FETCH: ${QUARANTINE_FETCH:-1}
+      MONITOR_TIME: ${MONITOR_TIME:-02:00}
+      MONITOR_ZONE: ${MONITOR_ZONE:-Europe/Moscow}
+      SNAPSHOTS: /snapshots
+    shm_size: 512mb
     volumes:
-      - ./data/snapshots:/snapshots:ro
+      - ./data/import:/imports:ro
+      - ./data/snapshots:/snapshots
     logging:
       options: {max-size: "5m", max-file: "3"}
 networks:

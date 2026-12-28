@@ -36,6 +36,7 @@ def parse(html: str, year: int, meta: dict | None = None) -> tuple[list, list]:
     items, seen, totals = [], {}, []
     numbered = [str(i) for i in range(1, 15)]
     previous = None
+    customer_seen = False
     empty_layout = False
     grid_header = False
     for row in soup.select("tr"):
@@ -46,7 +47,10 @@ def parse(html: str, year: int, meta: dict | None = None) -> tuple[list, list]:
         if meta is not None and v[0] == "Полное наименование" and len(v) >= 4:
             if clean(meta["customer"]).casefold() != v[1].casefold():
                 raise ValueError("В форме другой заказчик")
+            if meta.get("inn") and meta["inn"] != v[3]:
+                raise ValueError("ИНН формы не совпадает с карточкой")
             meta["inn"] = v[3] or None
+            customer_seen = True
         if meta is not None and v[0] == "КПП" and len(v) >= 2 and v[1]:
             meta.setdefault("kpp", v[1])
         if v == numbered:
@@ -102,6 +106,6 @@ def parse(html: str, year: int, meta: dict | None = None) -> tuple[list, list]:
     for idx, total in enumerate(totals):
         if total is not None and sum(x["amounts"][idx] or 0 for x in items) != total:
             raise ValueError("Не сходятся итоги формы")
-    if meta is not None and "inn" not in meta:
+    if meta is not None and not customer_seen:
         raise ValueError("Не подтверждён заказчик формы")
     return items, totals

@@ -10,14 +10,14 @@ def rubles(value):
     return None if value is None else format(value, "f")
 
 
-def adapt(meta, html, run, purpose="live", method="discover", delivery_id=None):
+def adapt(meta, html, run, purpose="live", method="discover", delivery_id=None, *, parser=parse):
     """Пустые периоды сохраняются. Повтор транспорта использует прежний пакет целиком."""
     m = dict(meta)
     digest = sha256(html.encode("utf8")).hexdigest()
     if digest != m.get("sha256", digest):
         raise ValueError("Контрольная сумма формы изменилась")
     year = m["year"]
-    rows, totals = parse(html, year, m)
+    rows, totals = parser(html, year, m)
     periods = [str(year+i) for i in range(3)] + ["later"]
     positions = [dict(number=r["number"], ikz=r["ikz"], externalId=None, title=r["title"],
                       plannedYear=r["year"], kind=r["kind"], cancelled=r["cancelled"],

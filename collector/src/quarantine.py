@@ -1,4 +1,4 @@
-"""Повтор локальных печатных форм без управления сетевым сборщиком."""
+"""Локальная сверка и очередь повторного получения повреждённых форм."""
 from contextlib import closing
 import hashlib
 from pathlib import Path
@@ -9,7 +9,8 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from .cli import local
-from .eis import timeout_page
+from .alternate import alternate
+from .remediation import damaged, save_case, refetch
 from .repository import record
 from .snapshot_adapter import adapt
 
@@ -17,7 +18,7 @@ ROOT = Path("/snapshots")
 PREFIX = "Автоповтор карантина "
 # Новый разбор имеет смысл после изменения алгоритма или набора исходных форм.
 PARSER = hashlib.sha256(b"".join(Path(__file__).with_name(name).read_bytes() for name in
-                                 ("print_form.py", "snapshot_adapter.py", "cli.py", "quarantine.py"))).digest()
+                                 ("print_form.py", "snapshot_adapter.py", "cli.py", "quarantine.py", "alternate.py", "remediation.py"))).digest()
 
 # Повторяем только отказ локального разбора. Отказ обработчика имеет delivery_id
 # и требует отдельного решения. Не откатываем план после обнаружения новой версии.
@@ -43,29 +44,50 @@ def manifests(key):
 
 
 def marker(key, paths):
-    fingerprint = hashlib.sha256(PARSER + repr((key, [p.parent.name for p in paths])).encode())
+    files = [(p.parent.name, p.with_name("form.html").exists()) for p in paths]
+    fingerprint = hashlib.sha256(PARSER + repr((key, files)).encode())
     return f"{PREFIX}{key[0]} v{key[1]} · {fingerprint.hexdigest()[:20]}"
 
 
-def prepare(key, paths):
+def prepare(key, paths, report=None):
     """Не выбираем произвольно одну из разных форм с теми же реквизитами."""
-    matches = []
+    if report is None:
+        report = {}
+    report["strategy"] = "Сверка сохранённой формы"
+    matches, problem = [], None
     for path in paths:
         if not all(p.resolve().is_relative_to(ROOT) for p in (path, path.with_name("form.html"))):
             raise ValueError("Файл вне архива")
+        if not path.with_name("form.html").exists():
+            problem = "Нет файла формы"
+            continue
         meta, html = local(path)
         if meta["sha256"] != path.parent.name:
             raise ValueError("Хеш не совпадает с каталогом формы")
         if tuple(meta[k] for k in ("number", "version", "year", "url")) == key:
-            if "превышен лимит времени ожидания" in html[:4096].casefold():
-                from bs4 import BeautifulSoup
-                title = BeautifulSoup(html, "lxml").title
-                if title and timeout_page(title.get_text()):
-                    continue
+            issue = damaged(html)
+            if issue:
+                problem = issue
+                continue
             matches.append((meta, html))
+    if not matches and (problem or not paths):
+        raise ValueError(problem or "Нет файла формы")
     if len(matches) != 1:
         raise ValueError("Нужна единственная форма с реквизитами из карантина")
-    return adapt(*matches[0], 0, "replay", "quarantine")
+    meta, html = matches[0]
+    try:
+        body = adapt(meta, html, 0, "replay", "quarantine")
+    except ValueError as primary:
+        report["strategy"] = "Разбор по заголовкам"
+        try:
+            body = adapt(meta, html, 0, "replay", "quarantine", parser=alternate)
+        except ValueError as second:
+            raise ValueError(f"{primary}. Проверка по заголовкам: {second}") from second
+    if not re.fullmatch(r"(?:[0-9]{10}|[0-9]{12})", body["snapshot"]["customer"]["inn"] or ""):
+        raise ValueError("Не подтверждён ИНН заказчика")
+    if any("две одинаковые" in (x["basis"] or "") for x in body["snapshot"]["positions"]):
+        report["strategy"] += " · сверка дублей и пяти итогов"
+    return body
 
 
 def finish(db):
@@ -87,18 +109,25 @@ def tick(db):
     """Одна форма за цикл, одна служба на базу. Блокировка до закрытия соединения."""
     if not db.execute("select pg_try_advisory_lock(610048)").fetchone()[0] or not finish(db):
         return 30
+    # Сетевой повтор тоже владеет 610048. После аварии запись могла остаться
+    # открытой даже на последней попытке, когда следующего запроса уже не будет.
+    db.execute("""update import_run set status='error',finished=now(),note='Оборван повтор загрузки'
+                  where mode='quarantine' and status='running'""")
     tried = {row[0] for row in db.execute(
         "select note from import_run where mode='file' and starts_with(note,%s)", (PREFIX,))}
     for key in db.execute(CANDIDATES).fetchall():
-        paths = manifests(key)
-        note = marker(key, paths)
-        if not paths or note in tried:
-            continue
+        report = {}
         try:
-            body = prepare(key, paths)
+            paths = manifests(key)
+            note = marker(key, paths)
+            if note in tried:
+                continue
+            body = prepare(key, paths, report)
             reason = None
-        except (ValueError, KeyError, TypeError, IndexError, ArithmeticError) as error:
-            reason = str(error)[:500] or type(error).__name__
+        except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, AttributeError) as error:
+            # Не включаем в журнал содержимое повреждённого файла.
+            reason = str(error)[:500] if isinstance(error, ValueError) else "Неверная структура архива"
+            reason = reason or "Не удалось проверить форму"
         except OSError:
             print("Архив временно недоступен", key[0])
             continue
@@ -115,6 +144,7 @@ def tick(db):
                 insert into import_run(mode,years,found,request_limit,note)
                 values('file',%s,1,0,%s) returning id
             """, (str(year), note)).fetchone()
+            save_case(db, key, run, report.get("strategy", "Проверка архива"), reason)
             if reason:
                 record(db, run, dict(number=number, version=version, year=year, url=url),
                        "quarantine", reason)
@@ -129,7 +159,7 @@ def tick(db):
                 if finish(db):
                     break
         return 2  # Один сигнал может соответствовать нескольким документам.
-    return 900  # Сверка после пропуска сигнала или появления файла в архиве.
+    return refetch(db, CANDIDATES)
 
 
 def listen(events):
