@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, useApi, date, money, type Page } from '../api/client'
 import { Title, Back, State, Pager } from '../App'
 import { types } from './Changes'
+import { inboxRefreshMs, previewAutoRefresh, useAutoRead } from '../api/useJournal'
 
 type Message = {
   id: string
@@ -35,7 +36,18 @@ function MaxStatus({ status }: { status: Message['maxStatus'] }) {
 
 export default function Notifications() {
   const [params, set] = useSearchParams()
-  const { data, error } = useApi<Page<Message> & { unread: number }>('/notifications?' + params)
+  const path = '/notifications?' + params
+  const { data, error } = useAutoRead<Page<Message> & { unread: number }>(
+    path,
+    () => previewAutoRefresh,
+    inboxRefreshMs,
+  )
+  // Новые сообщения могут вытеснить последнюю ссылку со страницы. До потери фокуса
+  // оставляем её на месте, но сразу обновляем счётчик и остальные видимые сообщения.
+  const [focused, hold] = useState<{ path: string; message: Message }>()
+  const items = data?.items ?? []
+  const retained = focused?.path === path && !items.some((n) => n.id === focused.message.id)
+  const visible = retained ? [...items, focused.message] : items
   useEffect(() => {
     if (data) window.dispatchEvent(new CustomEvent('inbox-count', { detail: data.unread }))
   }, [data])
@@ -46,11 +58,12 @@ export default function Notifications() {
         <button onClick={() => set({})}>Все</button>
         <button onClick={() => set({ unreadOnly: 'true' })}>Непрочитанные · {data?.unread ?? '—'}</button>
       </div>
+      {data && error && <State error={error} />}
       {!data ? (
         <State error={error} />
       ) : (
         <>
-          {data.items.map((n) => (
+          {visible.map((n) => (
             <article className="panel" key={n.id}>
               <small>
                 {!n.readAt && '● Новое · '}
@@ -58,6 +71,8 @@ export default function Notifications() {
               </small>
               <Link
                 to={'/notifications/' + n.id}
+                onFocus={() => previewAutoRefresh && hold({ path, message: n })}
+                onBlur={() => hold(undefined)}
                 state={{ from: '/notifications?' + params }}
               >
                 {n.title}
@@ -69,7 +84,7 @@ export default function Notifications() {
               <small>{n.reasons.map((r) => r.name).join(' · ')}</small>
             </article>
           ))}
-          {!data.items.length && <p>Сообщений пока нет.</p>}
+          {!visible.length && <p>Сообщений пока нет.</p>}
           <Pager {...data} />
         </>
       )}

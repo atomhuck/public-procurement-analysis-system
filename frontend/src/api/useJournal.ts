@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react'
 import { useApi } from './client'
 import type { Run } from './imports'
 
+// В обычной сборке каталог, входящие и счётчик читаются только по действию пользователя.
+export const previewAutoRefresh = import.meta.env.VITE_PREVIEW_AUTO_REFRESH === 'true'
+export const inboxRefreshMs = 15000
+
 export const active = (run: Run) => run.status === 'running' || run.pending > 0
 
 /** Новый интервал начинается с успешного ответа. Скрытая вкладка не копит повторы. */

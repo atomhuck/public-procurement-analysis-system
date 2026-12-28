@@ -2,15 +2,12 @@ import { Drawer, useCompact } from '../components/Drawer'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { State, Title } from '../App'
-import { useAutoRead } from '../api/useJournal'
+import { previewAutoRefresh, useAutoRead } from '../api/useJournal'
 import { query, type CatalogResult } from '../api/client'
 import { fields, draftFrom } from '../api/catalogFilters'
 import { Icon } from '../components/Icon'
 import { CatalogFilters } from '../components/CatalogFilters'
 import { CatalogResults } from '../components/CatalogResults'
-
-// Только сборка с отдельной синхронизируемой базой опрашивает каталог в фоне.
-const preview = import.meta.env.VITE_PREVIEW_AUTO_REFRESH === 'true'
 
 /** Метка меняет только одно применённое условие. При возврате читаем адрес заново. */
 export default function Catalog() {
@@ -20,7 +17,7 @@ export default function Catalog() {
   const preserve = useRef(false)
   const [open, toggle] = useState(false)
   const [invalid, warn] = useState('')
-  const { data, error } = useAutoRead<CatalogResult>('/catalog' + url.search, () => preview, 30000)
+  const { data, error } = useAutoRead<CatalogResult>('/catalog' + url.search, () => previewAutoRefresh, 30000)
   useEffect(() => {
     if (!preserve.current) change(draftFrom(params))
     preserve.current = false

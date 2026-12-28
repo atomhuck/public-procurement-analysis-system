@@ -14,6 +14,7 @@ type Rule = {
   state: string
   conditions: Filters
   eventTypes: string[]
+  notifyDuringInitialLoad: boolean
   building: boolean
 }
 type Preview = { count: number; items: Position[]; building: boolean }
@@ -52,6 +53,10 @@ function Editor({ rule, done, reload }: { rule?: Rule; done: (saved?: Rule) => v
     hasNext: boolean
   }>(transfer && !omit ? '/customers?q=' + encodeURIComponent(c.inn || c.customer) + '&page=' + number : '')
   const unresolved = transfer && !omit && !customer
+  // Это параметр доставки, поэтому он не попадает в conditions при чтении FormData.
+  const [notifyDuringInitialLoad, setNotifyDuringInitialLoad] = useState(
+    rule?.notifyDuringInitialLoad ?? false,
+  )
   const [conflict, stale] = useState(false)
   const [preview, show] = useState<Preview>()
   const [message, set] = useState('')
@@ -68,6 +73,7 @@ function Editor({ rule, done, reload }: { rule?: Rule; done: (saved?: Rule) => v
       name: data.get('name'),
       conditions,
       eventTypes: data.getAll('events'),
+      notifyDuringInitialLoad,
       state: rule?.state || 'active',
     }
     const signature = JSON.stringify(body)
@@ -114,7 +120,6 @@ function Editor({ rule, done, reload }: { rule?: Rule; done: (saved?: Rule) => v
     >
       <h2>{rule ? 'Изменить подписку' : 'Новая подписка'}</h2>
       <p>Выберите тему или конкретного заказчика. Все заполненные условия применяются вместе.</p>
-      <p>При первом полном обходе каждого года архивные сообщения не создаются.</p>
       <fieldset disabled={busy}>
         <legend>Условия отбора</legend>
         {transfer && (
@@ -205,6 +210,23 @@ function Editor({ rule, done, reload }: { rule?: Rule; done: (saved?: Rule) => v
             {k === 'CHANGED' ? 'Изменения и возврат' : types[k]}
           </label>
         ))}
+        <div className="initialLoad">
+          <label className="check">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-describedby="initial-load-hint"
+              checked={notifyDuringInitialLoad}
+              onChange={(e) => setNotifyDuringInitialLoad(e.target.checked)}
+            />
+            Уведомлять при первичном сборе
+          </label>
+          <p id="initial-load-hint">
+            {notifyDuringInitialLoad
+              ? 'Учитываем выбранные события с момента сохранения. Чтобы получать сообщения о впервые найденных позициях, выберите «Впервые обнаружено».'
+              : 'Уведомления начнут поступать после первого полного обхода за соответствующий год плана.'}
+          </p>
+        </div>
       </fieldset>
       <div className="actions">
         <button type="button" disabled={busy || unresolved || conflict} onClick={() => submit(false)}>
@@ -228,7 +250,8 @@ function Editor({ rule, done, reload }: { rule?: Rule; done: (saved?: Rule) => v
         <section aria-live="polite">
           <p>Предпросмотр. Правило ещё не сохранено.</p>
           <h3>Совпадений · {preview.count}</h3>
-          {preview.building && <p>Первичное наполнение ещё идёт.</p>}
+          <p>По уже загруженным позициям сообщения задним числом не придут.</p>
+          {preview.building && <p>Первичный сбор ещё идёт.</p>}
           {preview.items.map((p) => (
             <p key={p.id}>
               {p.title} · {money(p.amount)}
@@ -263,6 +286,7 @@ export default function Subscriptions() {
         name: r.name,
         conditions: r.conditions,
         eventTypes: r.eventTypes,
+        notifyDuringInitialLoad: r.notifyDuringInitialLoad ?? false,
         state: r.state === 'active' ? 'paused' : 'active',
       }
       await api('/subscriptions/' + r.id, remove ? 'DELETE' : 'PUT', remove ? undefined : body, {
@@ -327,6 +351,7 @@ export default function Subscriptions() {
               {r.building && ' · Не все годы полностью проверены'}
             </p>
             <p>{r.eventTypes.map((k) => types[k]).join(' · ')}</p>
+            <p>Уведомления при первичном сборе · {r.notifyDuringInitialLoad ? 'Включены' : 'Выключены'}</p>
             <div className="actions">
               <button onClick={() => setParams({ edit: r.id })}>Изменить</button>
               <button disabled={pending} onClick={() => change(r)}>

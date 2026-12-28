@@ -396,3 +396,48 @@ button:not(.primary):not(.link),
 small .glyph {
   vertical-align: middle;
 }
+
+/* Вся подпись переключает режим. В системной контрастной теме оставляем нативный флажок. */
+.initialLoad {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--stroke);
+}
+.initialLoad .check {
+  gap: 10px;
+  margin-right: 0;
+  cursor: pointer;
+}
+.initialLoad p {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--sub);
+}
+@media (forced-colors: none) {
+  .initialLoad input[role='switch'] {
+    appearance: none;
+    flex: none;
+    width: 40px;
+    height: 24px;
+    margin: 0;
+    padding: 3px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--sub);
+    cursor: pointer;
+  }
+  .initialLoad input:checked {
+    background: var(--teal);
+  }
+  .initialLoad input::before {
+    content: '';
+    display: block;
+    width: 18px;
+    height: 18px;
+    background: var(--paper);
+    border-radius: 50%;
+  }
+  .initialLoad input:checked::before {
+    transform: translateX(16px);
+  }
+}

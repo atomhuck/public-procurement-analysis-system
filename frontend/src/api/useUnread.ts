@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './client'
+import { inboxRefreshMs, previewAutoRefresh } from './useJournal'
 
 /** Обновляем число вне списка. Соседние события одного такта объединяем,
  * а завершившуюся запись во время чтения проверяем ещё раз после ответа. */
@@ -34,30 +35,34 @@ export function useUnread(path: string) {
         )
         if (!controller.signal.aborted) set(result.unread)
       } catch {
-        if (!controller.signal.aborted) set(undefined)
+        if (!controller.signal.aborted && !previewAutoRefresh) set(undefined)
       } finally {
         reading = false
+        // Новый таймер ставим после ответа, а ручная отметка имеет приоритет.
         if (dirty) {
           dirty = false
           queue()
-        }
+        } else if (previewAutoRefresh) queue(inboxRefreshMs)
       }
     }
-    function queue() {
+    function queue(delay = 0) {
       window.clearTimeout(timer)
-      timer = window.setTimeout(read, 0)
+      if (!document.hidden && !controller.signal.aborted) timer = window.setTimeout(read, delay)
+    }
+    function visibility() {
+      queue()
     }
     function changed() {
       if (reading) dirty = true
       else queue()
     }
     queue()
-    document.addEventListener('visibilitychange', queue)
+    document.addEventListener('visibilitychange', visibility)
     window.addEventListener('read', changed)
     return () => {
       window.clearTimeout(timer)
       controller.abort()
-      document.removeEventListener('visibilitychange', queue)
+      document.removeEventListener('visibilitychange', visibility)
       window.removeEventListener('read', changed)
     }
   }, [section])
