@@ -23,6 +23,22 @@ services:
       - ./data/snapshots:/snapshots
     logging:
       options: {max-size: "5m", max-file: "3"}
+  quarantine:
+    image: procurement-quarantine-collector
+    build: ./collector
+    entrypoint: ["python", "-m", "src.quarantine"]
+    restart: unless-stopped
+    init: true
+    environment:
+      PGHOST: procurement-live-db-1
+      PGUSER: eis_writer
+      PGDATABASE: procurement
+      PGPASSWORD: ${WRITER_PASSWORD:?Configure writer}
+      PILOT_OFFLINE: "1"
+    volumes:
+      - ./data/snapshots:/snapshots:ro
+    logging:
+      options: {max-size: "5m", max-file: "3"}
 networks:
   default:
     name: procurement-live_default

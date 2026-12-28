@@ -253,7 +253,8 @@ def execute(db, args):
         print("Ожидается обработка документов предыдущего запуска")
         return 2
     db.execute("""update import_run set status='error', finished=now(), note='Прервано до завершения'
-                  where status='running' and mode<>'probe'""")
+                  where status='running' and mode<>'probe'
+                    and not (mode='file' and starts_with(coalesce(note,''),'Автоповтор карантина '))""")
     db.execute("""update schedule_run set status='error' where status='running'
                   and local_day is distinct from %s""", (getattr(args, "day", None),))
     limit = {"plan": 2, "file": 0}.get(args.mode)
