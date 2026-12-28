@@ -244,8 +244,9 @@ def execute(db, args):
             print(err)
             return 2
         db.execute("update source_state set blocked=false,blocked_at=null where name='eis'")
+    recovering = getattr(args, "recovering", None)
     if args.mode != "file" and (os.getenv("PILOT_OFFLINE") == "1" or
-            db.execute("select blocked from source_state where name='eis'").fetchone()[0]):
+            (not recovering and db.execute("select blocked from source_state where name='eis'").fetchone()[0])):
         print("Сетевой сбор приостановлен")
         return 3 if hasattr(args, "day") else 2
     if db.execute("select exists(select from intake_state where status in ('pending','retry'))").fetchone()[0]:
@@ -259,8 +260,16 @@ def execute(db, args):
     if args.mode == "discover" and args.max_pages and args.max_plans:
         limit = args.max_pages + args.max_plans
     years = ", ".join(map(str, getattr(args, "years", []))) or None
-    run = db.execute("insert into import_run(mode,request_limit,years) values (%s,%s,%s) returning id",
-                     (args.mode, limit, years)).fetchone()[0]
+    # При восстановлении пауза снимается атомарно с регистрацией новой попытки.
+    with db.transaction():
+        if recovering and not db.execute("""
+            update source_state set blocked=false,blocked_at=null
+            where name='eis' and blocked and blocked_at=%s and next_allowed<=now()
+              and (select max(id) from import_run)=%s
+            """, (args.blocked_at, recovering)).rowcount:
+            return 2
+        run = db.execute("insert into import_run(mode,request_limit,years) values (%s,%s,%s) returning id",
+                         (args.mode, limit, years)).fetchone()[0]
     if hasattr(args, "day"):
         db.execute("update schedule_run set run_id=%s where local_day=%s", (run,args.day))
     args.coverage = {}
@@ -272,6 +281,8 @@ def execute(db, args):
             publish(db, run, meta, html, "file")
         else:
             note = online(db, run, args)
+    except WindowClosed:
+        note, status = "Завершено окно продолжения. Нужна повторная сверка", "partial"
     except Blocked as err:
         db.execute("update source_state set blocked=true,blocked_at=now() where name='eis'")
         note, status = str(err), "error"

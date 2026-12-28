@@ -8,7 +8,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit, urljoin, urlencode, parse_qs
 
 from bs4 import BeautifulSoup
-from playwright.sync_api import sync_playwright, Error
+from playwright.sync_api import sync_playwright, Error, TimeoutError as BrowserTimeout
 from .pacing import reserve, fetch, Blocked, feedback
 
 BASE = "https://zakupki.gov.ru/epz/orderplan/"
@@ -61,14 +61,23 @@ def page_html(page, db, run: int, url: str, purpose: str) -> str:
                     db.execute("""update source_state set next_allowed=greatest(next_allowed,
                                   clock_timestamp() + %s * interval '1 second') where name='eis'""", (delay,))
                 return response.status, "", delay
+            checked(page.url)
+            captcha = page.locator("iframe[src*='captcha'],input[name='captcha']")
+            if captcha.count():
+                raise Blocked("Требуется ручная проверка")
             if "Проверка браузера" in page.title():
                 try:
                     page.wait_for_function("!document.title.includes('Проверка браузера')", timeout=90000)
                     page.wait_for_load_state("domcontentloaded")
-                except Error:
+                except BrowserTimeout:
+                    # Для восстановления подходит только зависший штатный экран.
+                    if captcha.count() or "Проверка браузера" not in page.title():
+                        raise Blocked("Требуется ручная проверка") from None
                     raise Blocked("Штатная проверка не завершилась") from None
+                except Error:
+                    raise Blocked("Ошибка браузера при проверке ЕИС") from None
             checked(page.url)
-            if page.locator("iframe[src*='captcha'],input[name='captcha']").count():
+            if captcha.count():
                 raise Blocked("Требуется ручная проверка")
             # ЕИС иногда возвращает служебную HTML-страницу с HTTP 200.
             if timeout_page(page.title()):

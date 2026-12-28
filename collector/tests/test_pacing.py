@@ -52,6 +52,8 @@ def test_browser_and_tls_stop(monkeypatch):
         eis.page_html(page, None, 1, eis.REGISTRY, "Проверка")
     page.goto.side_effect = None
     page.goto.return_value.status = 200
+    page.url = eis.REGISTRY
+    page.locator.return_value.count.return_value = 0
     page.title.return_value = "Проверка браузера"
     page.wait_for_function.side_effect = eis.Error("timeout")
     with pytest.raises(Blocked):

@@ -168,7 +168,8 @@ def scan(page, db, run, args, year, stats, phase=1):
 
 def backlog(db, args, year):
     """Только для длительного наполнения. Старая опись никогда не подтверждает охват."""
-    if not hasattr(args, "deadline") or (not hasattr(args, "day") and not getattr(args, "resume_run", None)):
+    continuation = getattr(args, "resume_run", None) or getattr(args, "recovering", None)
+    if not hasattr(args, "deadline") or (not hasattr(args, "day") and not continuation):
         return None
     import time
     from .pacing import MIN_SECONDS

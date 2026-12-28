@@ -1,0 +1,29 @@
+# Отдельный проект без управления жизненным циклом рабочего планировщика и БД.
+services:
+  recovery:
+    image: procurement-recovery-collector
+    build: ./collector
+    entrypoint: ["python", "-m", "src.recovery"]
+    restart: unless-stopped
+    init: true
+    shm_size: 512mb
+    environment:
+      PGHOST: procurement-live-db-1
+      PGUSER: eis_writer
+      PGDATABASE: procurement
+      PGPASSWORD: ${WRITER_PASSWORD:?Configure writer}
+      MONITOR_REGION: ${MONITOR_REGION:-61}
+      MONITOR_YEARS: ${MONITOR_YEARS:?Configure years}
+      MONITOR_TIME: ${MONITOR_TIME:-02:00}
+      MONITOR_ZONE: ${MONITOR_ZONE:-Europe/Moscow}
+      RECOVERY_FIRST_RUN: ${RECOVERY_FIRST_RUN:?Set earliest eligible import id}
+      SNAPSHOTS: /snapshots
+    volumes:
+      - ./data/import:/imports:ro
+      - ./data/snapshots:/snapshots
+    logging:
+      options: {max-size: "5m", max-file: "3"}
+networks:
+  default:
+    name: procurement-live_default
+    external: true
