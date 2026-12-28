@@ -13,8 +13,11 @@ public class NotificationService implements HistoryService.Subscriber {
     private final JdbcTemplate db;
     private final MatchSubscriptions matcher;
     public NotificationService(JdbcTemplate db,MatchSubscriptions matcher) {this.db=db;this.matcher=matcher;}
-    public void distribute(long sequence,List<Long> events) {
-        matcher.match(sequence,events).forEach((event,reasons)->{
+    public Set<Long> initialPositions(long sequence,List<Long> positions) {
+        return matcher.initialPositions(sequence,positions);
+    }
+    public void distribute(long sequence,List<Long> events,boolean initial) {
+        matcher.match(sequence,events,initial).forEach((event,reasons)->{
             var ids=db.queryForList("""
                 insert into notification(event_id,position_id)
                 select id,coalesce(after_id,before_id) from position_event where id=?

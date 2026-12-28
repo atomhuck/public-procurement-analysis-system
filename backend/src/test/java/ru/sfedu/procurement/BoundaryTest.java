@@ -96,4 +96,62 @@ class BoundaryTest extends NotificationTest {
         assertEquals(100,app.queryForObject("select count(*) from position",Integer.class));
         assertEquals(2,app.queryForObject("select attempts from intake",Integer.class));
     }
+
+    /** Одна позиция из ста и два согласия. Остальные строки не засоряют ленту изменений. */
+    @Test void firstSeenRequiresIndividualConsent() throws Exception {
+        start();
+        var c=Map.of("q","Работы 100","planYear","2027");
+        var early=new SubscriptionService.Rule("Раннее",c,null,"active",true);
+        var silent=tx.execute(t->service.save(null,null,UUID.randomUUID(),rule("Обычное",c)));
+        assertEquals(false,silent.get("notifyDuringInitialLoad"));
+        for(var r:List.of(early,early,
+                new SubscriptionService.Rule("Только добавления",c,Set.of("ADDED"),"active",true),
+                new SubscriptionService.Rule("Пауза",c,null,"paused",true),
+                new SubscriptionService.Rule("Другой год",Map.of("q","Работы","planYear","2026"),null,"active",true)))
+            tx.execute(t->service.save(null,null,UUID.randomUUID(),r));
+        assertEquals("applied",send(packet(0,true)));
+        assertEquals("duplicate",send(packet(0,false)));
+        assertEquals(1,count());
+        assertEquals(List.of("FIRST_SEEN"),app.queryForList("select type from position_event",String.class));
+        assertEquals(List.of(2L,3L),app.queryForList(
+            "select subscription_id from notification_reason order by 1",Long.class));
+        assertEquals("building",app.queryForObject("select state from monitor_scope",String.class));
+    }
+
+    /** Даже полученная ранее и ещё не разобранная редакция находится за границей включения. */
+    @Test void pendingBeforeOptInAndDisablingAreQuiet() throws Exception {
+        start();
+        var c=Map.of("q","Работы 100");
+        var early=new SubscriptionService.Rule("Раннее",c,null,"active",true);
+        var quiet=rule("Обычное",c);
+        tx.execute(t->service.save(null,null,UUID.randomUUID(),quiet));
+        enqueue(packet(0,true));
+        assertEquals(true,tx.execute(t->service.save(1L,1,null,early)).get("notifyDuringInitialLoad"));
+        assertTrue(worker.process());
+        assertEquals(0,count());
+        for(int i=2;i<=5;i++) {
+            var b=packet(0,false);
+            var number="00000000000000000"+i;
+            b.put("planNumber",number);
+            b.withObject("/snapshot").put("planNumber",number);
+            if(i==2) b.put("purpose","baseline");
+            if(i==3) b.put("purpose","replay");
+            if(i==5) tx.execute(t->service.save(1L,2,null,quiet));
+            assertEquals("applied",send(b));
+            assertEquals(i<4?0:1,count());
+        }
+    }
+
+    /** После первой редакции различаем добавление и изменение, сохраняя отбор по подписке. */
+    @Test void optedInRevisionWhileBuilding() throws Exception {
+        start();
+        assertEquals("applied",send(packet(0,true)));
+        var c=Map.of("customerId","1");
+        var types=Set.of("ADDED","CHANGED");
+        for(boolean enabled:List.of(true,false)) tx.execute(t->service.save(null,null,UUID.randomUUID(),
+                new SubscriptionService.Rule("Проверка",c,types,"active",enabled)));
+        assertEquals("applied",send(packet(1,false)));
+        assertEquals(3,count());
+        assertEquals(List.of(1L),app.queryForList("select distinct subscription_id from notification_reason",Long.class));
+    }
 }

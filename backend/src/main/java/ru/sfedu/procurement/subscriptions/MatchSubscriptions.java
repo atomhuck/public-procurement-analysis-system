@@ -15,7 +15,34 @@ public class MatchSubscriptions {
     public record Reason(long subscriptionId,int revision,String name,String side,
                          Map<String,String> conditions,String dictionary) {}
 
-    public Map<Long,List<Reason>> match(long sequence,List<Long> ids) {
+    /** Одно условие допуска для первой редакции и при отборе оснований сообщения.
+     * Блокировка сохраняет ревизию правила до конца транзакции публикации. */
+    private List<Map<String,Object>> eligible(long sequence,boolean initial) {
+        return db.queryForList("""
+            select * from subscription where state='active' and cutoff<?
+                and (not ? or notify_during_initial_load) order by id for share
+            """,sequence,initial);
+    }
+
+    private static <T> T parse(Object value,Class<T> target) {
+        try {
+            return JSON.readValue(value.toString(),target);
+        } catch(java.io.IOException e) { throw new IllegalStateException(e); }
+    }
+
+    /** Первая встреча плана не доказывает, что его позиции добавлены сегодня. */
+    public Set<Long> initialPositions(long sequence,List<Long> positions) {
+        var selected=new HashSet<Long>();
+        var seen=new HashSet<Map<String,String>>();
+        for(var rule:eligible(sequence,true)) {
+            if(!parse(rule.get("event_types"),List.class).contains("FIRST_SEEN")) continue;
+            Map<String,String> conditions=parse(rule.get("conditions"),Map.class);
+            if(seen.add(conditions)) selected.addAll(catalog.matches(conditions,positions));
+        }
+        return selected;
+    }
+
+    public Map<Long,List<Reason>> match(long sequence,List<Long> ids,boolean initial) {
         var result=new LinkedHashMap<Long,List<Reason>>();
         if(ids.isEmpty()) return result;
         var events=db.queryForList("select id,type,before_id,after_id from position_event where id=any(?) order by id",
@@ -24,16 +51,9 @@ public class MatchSubscriptions {
         for(var e:events) for(String key:List.of("before_id","after_id"))
             if(e.get(key)!=null) positions.add((Long)e.get(key));
         var cache=new HashMap<Map<String,String>,Set<Long>>();
-        var rules=db.queryForList("""
-            select * from subscription where state='active' and cutoff<? order by id for share
-            """,sequence);
-        for(var r:rules) {
-            Map<String,String> conditions;
-            List<String> types;
-            try {
-                conditions=JSON.readValue(r.get("conditions").toString(),Map.class);
-                types=JSON.readValue(r.get("event_types").toString(),List.class);
-            } catch(java.io.IOException e) { throw new IllegalStateException(e); }
+        for(var r:eligible(sequence,initial)) {
+            Map<String,String> conditions=parse(r.get("conditions"),Map.class);
+            List<String> types=parse(r.get("event_types"),List.class);
             var matches=cache.computeIfAbsent(conditions,k->catalog.matches(k,positions));
             for(var e:events) {
                 String type=(String)e.get("type");

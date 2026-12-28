@@ -11,7 +11,15 @@ import static ru.sfedu.procurement.plans.PlanSnapshot.JSON;
 /** Локальные настройки. Граница включения фиксируется по приёму, а не дате публикации плана. */
 @Service
 public class SubscriptionService {
-    public record Rule(String name,Map<String,String> conditions,Set<String> eventTypes,String state) {}
+    public record Rule(String name,Map<String,String> conditions,Set<String> eventTypes,String state,
+                       Boolean notifyDuringInitialLoad) {
+        public Rule {
+            notifyDuringInitialLoad=Boolean.TRUE.equals(notifyDuringInitialLoad);
+        }
+        public Rule(String name,Map<String,String> conditions,Set<String> eventTypes,String state) {
+            this(name,conditions,eventTypes,state,false);
+        }
+    }
     private final JdbcTemplate db;
     private final CatalogRepository catalog;
     public SubscriptionService(JdbcTemplate db,CatalogRepository catalog) {
@@ -67,15 +75,21 @@ public class SubscriptionService {
         var events=JSON.valueToTree(types).toString();
         if(id==null) {
             if(operation==null) throw ApiErrors.error(400);
-            var prior=db.queryForList("select request=?::jsonb same,response from creation_request where operation=?",body,operation);
+            // Ключи повторной отправки, сохранённые до V13, эквивалентны явному false.
+            var prior=db.queryForList("""
+                select ('{"notifyDuringInitialLoad":false}'::jsonb || request)=?::jsonb same,
+                       '{"notifyDuringInitialLoad":false}'::jsonb || response as response
+                from creation_request where operation=?
+                """,body,operation);
             if(!prior.isEmpty()) {
                 if(!Boolean.TRUE.equals(prior.getFirst().get("same"))) throw ApiErrors.error(409);
                 return JSON.convertValue(Rows.one(prior.getFirst()).get("response"),Map.class);
             }
             id=db.queryForObject("""
-                insert into subscription(name,state,cutoff,conditions,event_types) values(?,?,?,?::jsonb,?::jsonb)
+                insert into subscription(name,state,cutoff,conditions,event_types,notify_during_initial_load)
+                values(?,?,?,?::jsonb,?::jsonb,?)
                 returning id
-                """,Long.class,rule.name().strip(),state,cutoff,conditions,events);
+                """,Long.class,rule.name().strip(),state,cutoff,conditions,events,rule.notifyDuringInitialLoad());
             var result=get(id);
             db.update("insert into creation_request values(?,?::jsonb,?::jsonb)",operation,body,JSON.valueToTree(result).toString());
             return result;
@@ -83,8 +97,8 @@ public class SubscriptionService {
         check(id,revision);
         db.update("""
             update subscription set name=?,state=?,cutoff=?,conditions=?::jsonb,event_types=?::jsonb,
-              revision=revision+1,effective_at=clock_timestamp() where id=?
-            """,rule.name().strip(),state,cutoff,conditions,events,id);
+              notify_during_initial_load=?,revision=revision+1,effective_at=clock_timestamp() where id=?
+            """,rule.name().strip(),state,cutoff,conditions,events,rule.notifyDuringInitialLoad(),id);
         return get(id);
     }
     private void check(long id,Integer revision) {

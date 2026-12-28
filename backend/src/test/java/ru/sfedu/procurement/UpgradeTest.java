@@ -8,10 +8,10 @@ import org.springframework.dao.DataAccessException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UpgradeTest extends SchemaTest {
-    /** Обе версии используют V12. При повторном старте проверяем контрольные суммы Flyway
+    /** Повторное открытие V13. При повторном старте проверяем контрольные суммы Flyway
      * и логический состав пользовательских данных, включая время прочтения. */
-    @Test void reopeningV12KeepsDataAndMigrations() {
-        assertEquals("12",flyway.info().current().getVersion().getVersion());
+    @Test void reopeningV13KeepsDataAndMigrations() {
+        assertEquals("13",flyway.info().current().getVersion().getVersion());
         var before = manifest();
         flyway.validate();
         assertEquals(0,flyway.migrate().migrationsExecuted);

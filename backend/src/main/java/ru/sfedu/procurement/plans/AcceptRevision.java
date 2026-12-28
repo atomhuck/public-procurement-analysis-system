@@ -7,8 +7,10 @@ import java.util.*;
 /** Единственная точка публикации. Вызывает наблюдателей до подтверждения доставки. */
 @Service
 public class AcceptRevision {
+    /** Архив не участвует в рассылке даже при явном согласии на первичный сбор. */
+    public enum Publication { ARCHIVE, INITIAL, MONITORING }
     public interface Listener {
-        void published(PlanSnapshot s,Integer previous,long sequence,boolean live);
+        void published(PlanSnapshot s,Integer previous,long sequence,Publication mode);
     }
     public record Decision(String outcome,String note) {}
     private final JdbcTemplate db;
@@ -38,7 +40,8 @@ public class AcceptRevision {
         new PlanStore(db).insert(s,owner,hash,evidence);
         db.update("insert into monitor_scope(plan_year) values (?) on conflict do nothing",s.planYear());
         boolean ready=db.queryForObject("select state='ready' from monitor_scope where plan_year=?",Boolean.class,s.planYear());
-        for (var listener:listeners) listener.published(s,state.current(),sequence,ready && live);
+        var mode=!live?Publication.ARCHIVE:ready?Publication.MONITORING:Publication.INITIAL;
+        for (var listener:listeners) listener.published(s,state.current(),sequence,mode);
         return new Decision("applied",state.current()==null?"added":"updated");
     }
 }

@@ -57,4 +57,21 @@ public class SubscriptionTest extends EquivalenceTest {
         tx.executeWithoutResult(t->service.delete(1,2));
         assertTrue(service.list().isEmpty());
     }
+
+    /** Потерянный до миграции ответ не должен создать вторую подписку после обновления. */
+    @Test void oldIdempotencyKeyDefaultsToQuiet() {
+        var key=UUID.randomUUID();
+        var quiet=rule("Схемы",Map.of("q","схема"));
+        var saved=tx.execute(t->service.save(null,null,key,quiet));
+        jdbc.update("""
+            update creation_request set request=request-'notifyDuringInitialLoad',
+                response=response-'notifyDuringInitialLoad' where operation=?
+            """,key);
+        var repeated=tx.execute(t->service.save(null,null,key,quiet));
+        assertEquals(saved.get("id"),repeated.get("id"));
+        assertEquals(false,repeated.get("notifyDuringInitialLoad"));
+        var enabled=new SubscriptionService.Rule(quiet.name(),quiet.conditions(),null,"active",true);
+        assertEquals(409,assertThrows(ResponseStatusException.class,
+                ()->tx.execute(t->service.save(null,null,key,enabled))).getStatusCode().value());
+    }
 }

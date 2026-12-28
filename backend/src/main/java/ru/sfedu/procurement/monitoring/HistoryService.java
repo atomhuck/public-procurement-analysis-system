@@ -4,13 +4,15 @@ import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import ru.sfedu.procurement.plans.*;
+import ru.sfedu.procurement.plans.AcceptRevision.Publication;
 import static ru.sfedu.procurement.plans.PlanSnapshot.JSON;
 
-/** Сопоставление выполняется даже при тихом наполнении. Рассылка разрешена только в готовой области. */
+/** Связи редакций сохраняются при любом режиме. При наполнении учитываем только явно включённые правила. */
 @Service
 public class HistoryService implements AcceptRevision.Listener {
     public interface Subscriber {
-        void distribute(long sequence,List<Long> events);
+        Set<Long> initialPositions(long sequence,List<Long> positions);
+        void distribute(long sequence,List<Long> events,boolean initial);
     }
     private final JdbcTemplate db;
     private final List<Subscriber> subscribers;
@@ -18,9 +20,18 @@ public class HistoryService implements AcceptRevision.Listener {
         this.db=db;
         this.subscribers=subscribers;
     }
-    public void published(PlanSnapshot s,Integer previous,long sequence,boolean live) {
-        var events=link(s.planNumber(),s.revision(),previous,live);
-        if(live && !events.isEmpty()) for(var subscriber:subscribers) subscriber.distribute(sequence,events);
+    public void published(PlanSnapshot s,Integer previous,long sequence,Publication mode) {
+        boolean initial=mode==Publication.INITIAL;
+        Set<Long> selected=new HashSet<>();
+        if(initial && previous==null && !subscribers.isEmpty()) {
+            // До первого полного обхода не заполняем ленту всеми строками нового плана.
+            var ids=db.queryForList("select id from position where plan_number=? and version=?",
+                    Long.class,s.planNumber(),s.revision());
+            for(var subscriber:subscribers) selected.addAll(subscriber.initialPositions(sequence,ids));
+        }
+        var events=link(s.planNumber(),s.revision(),previous,mode==Publication.MONITORING,selected);
+        if(mode!=Publication.ARCHIVE && !events.isEmpty())
+            for(var subscriber:subscribers) subscriber.distribute(sequence,events,initial);
     }
 
     private List<Map<String,Object>> rows(String number,int version,boolean past) {
@@ -37,6 +48,10 @@ public class HistoryService implements AcceptRevision.Listener {
     }
     /** Для архива восстанавливаем связи в порядке версий, без рассылки. */
     public List<Long> link(String number,int version,Integer previous,boolean live) {
+        return link(number,version,previous,live,Set.of());
+    }
+
+    private List<Long> link(String number,int version,Integer previous,boolean includeFirst,Set<Long> selected) {
         var ids=new ArrayList<Long>();
         boolean gap=previous!=null && version-previous>1;
         var pairs=PositionMatcher.match(rows(number,version,true),rows(number,version,false),previous);
@@ -51,7 +66,7 @@ public class HistoryService implements AcceptRevision.Listener {
                             Long.class,number,pair.review()?"review":"confirmed");
                 db.update("update position set track_id=?,match_basis=? where id=?",track,pair.basis(),b.get("id"));
             }
-            if(previous==null && !live) continue;
+            if(previous==null && !includeFirst && (b==null || !selected.contains(b.get("id")))) continue;
             var diff=RevisionDiff.compare(pair,previous==null,gap);
             if(diff.type()==null) continue;
             String key=b==null?"old/"+a.get("ikz"):"new/"+b.get("ikz");
