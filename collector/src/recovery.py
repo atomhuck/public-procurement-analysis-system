@@ -11,6 +11,7 @@ from .pacing import window
 TIMEOUT = "Штатная проверка не завершилась"
 DELAYS = (15, 60, 180)
 
+# Локальная сверка mode=file не обращается к ЕИС и не меняет причину сетевой паузы.
 # Счётчик привязан к моменту последнего сбоя. Простое ожидание и перезапуск
 # службы не дают новых попыток, если лимит уже исчерпан.
 CANDIDATE = """
@@ -20,7 +21,7 @@ CANDIDATE = """
               and f.finished between r.finished-interval '24 hours' and r.finished)
     from source_state s cross join import_run r
     where s.name='eis' and s.blocked and s.next_allowed<=now()
-      and r.id=(select max(id) from import_run) and r.id >= %s
+      and r.id=(select max(id) from import_run where mode<>'file') and r.id >= %s
       and r.mode='discover' and r.status='error' and r.note=%s
       and s.blocked_at between r.started and r.finished
       -- Старые сборки записывали такой же текст при быстром падении браузера.

@@ -205,7 +205,7 @@ def prepare_resume(db, args, now):
     # Не снимаем паузу после CAPTCHA, HTTP 403/429, ошибки TLS или другого запуска.
     eligible, = db.execute("""
         select exists(select from import_run r join registry_progress s on s.run_id=r.id
-          where r.id=%s and r.id=(select max(id) from import_run) and r.mode='discover'
+          where r.id=%s and r.id=(select max(id) from import_run where mode<>'file') and r.mode='discover'
             and r.status='error' and r.note='Штатная проверка не завершилась'
             and s.plan_year=%s and s.pass=1 and not s.finished)
           and not exists(select from intake_state where status in ('pending','retry'))
@@ -265,7 +265,7 @@ def execute(db, args):
         if recovering and not db.execute("""
             update source_state set blocked=false,blocked_at=null
             where name='eis' and blocked and blocked_at=%s and next_allowed<=now()
-              and (select max(id) from import_run)=%s
+              and (select max(id) from import_run where mode<>'file')=%s
             """, (args.blocked_at, recovering)).rowcount:
             return 2
         run = db.execute("insert into import_run(mode,request_limit,years) values (%s,%s,%s) returning id",
