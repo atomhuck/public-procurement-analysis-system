@@ -1,0 +1,31 @@
+/* Все значения остаются читаемыми при длинных номерах и узком экране. */
+.quarantine { overflow-wrap: anywhere; }
+.quarantine .line { flex-wrap: wrap; }
+.quarantine .q-metrics, .q-body, .q-filters {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.quarantine .q-metrics { color: var(--muted); font-size: 14px; }
+.q-metrics strong { display: block; font-size: 26px; color: #142d40; }
+.q-metrics div:last-child strong { color: var(--teal); }
+.q-filters { align-items: end; margin: 20px 0; }
+.q-filters label { display: grid; gap: 5px; }
+.q-filters input, .q-filters select { min-width: 0; width: 100%; }
+.q-filters a { align-self: end; padding: 10px 0; }
+.q-meta { color: var(--muted); font-size: 14px; }
+.q-state { font-size: 14px; font-weight: 600; background: #eaf1fa; color: #274c75; padding: 5px 10px; border-radius: 6px; }
+.q-state.resolved { background: #e3f5ef; color: #075d4a; }
+.q-state.manual { background: #fff1d6; color: #874004; }
+.q-body { margin: 18px 0; grid-template-columns: 1.15fr 1fr .8fr; }
+.q-body h3 { margin: 0 0 6px; color: var(--muted); font-size: 14px; }
+.q-links { border-top: 1px solid var(--line); padding-top: 14px; }
+.q-links button { margin-left: auto; }
+.q-links button[aria-pressed=true] { color: var(--teal); background: #edf8f5; }
+@media (max-width: 760px) {
+  .q-body, .q-filters { grid-template-columns: 1fr; }
+  .q-links button { width: 100%; }
+  .quarantine .q-metrics { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .quarantine .q-case { padding: 14px; }
+  .q-case h2 { font-size: 16px; }
+}

@@ -12,7 +12,7 @@ export default function Imports() {
   if (!data) return <State error={error} />
   return (
     <>
-      <Title>Загрузки</Title>
+      <Title action={<Link to="/quarantine">Карантин →</Link>}>Загрузки</Title>
       {error && <State error={error} />}
       {data.source.blocked && <p role="alert">Сбор остановлен. Нужна проверка оператора.</p>}
       <section className="grid">

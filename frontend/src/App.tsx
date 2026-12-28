@@ -12,6 +12,7 @@ import Changes, { ChangeCard } from './pages/Changes'
 import Favorites from './pages/Favorites'
 import Subscriptions from './pages/Subscriptions'
 import Notifications, { MessageCard } from './pages/Notifications'
+import Quarantine from './pages/Quarantine'
 import Imports, { ImportCard } from './pages/Imports'
 
 import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom'
@@ -57,6 +58,7 @@ export default function App() {
         <Route path="/subscriptions" element={<Subscriptions />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/notifications/:id" element={<MessageCard />} />
+        <Route path="/quarantine" element={<Quarantine />} />
         <Route path="/imports" element={<Imports />} />
         <Route path="/imports/:id" element={<ImportCard />} />
         <Route path="*" element={<p>Страница не найдена</p>} />

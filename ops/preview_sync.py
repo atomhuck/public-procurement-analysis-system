@@ -63,6 +63,9 @@ def sync():
                        on conflict do nothing""")
         item, = dst.execute("select item from preview_cursor").fetchone()
         transfer(src, dst, "import_run", "id")
+        # Действия планирует только источник. В MVP передаём состояние для чтения.
+        if all(db.execute("select to_regclass('quarantine_case')").fetchone()[0] for db in (src,dst)):
+            transfer(src, dst, "quarantine_case", "plan_number,version")
         transfer(src, dst, "source_state", "name")
         transfer(src, dst, "schedule_run", "job,local_day")
         transfer(src, dst, "request_log", "id", "where id > %s",

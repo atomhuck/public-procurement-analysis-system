@@ -13,6 +13,7 @@ const menu = [
   ['/subscriptions', 'watch', 'Подписки'],
   ['/notifications', 'inbox', 'Входящие'],
   ['/imports', 'imports', 'Загрузки'],
+  ['/quarantine', 'quarantine', 'Карантин'],
 ] as const
 
 /** Оболочка остаётся смонтированной при переходах. Активность карточки наследуется от раздела. */
