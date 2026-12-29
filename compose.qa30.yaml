@@ -1,8 +1,15 @@
 # Только два локальных проекта. Никаких внешних томов, сборщика и доступа к ЕИС.
 name: procurement-${QA_KIND}
 networks:
+  ui:
+    ipam:
+      config:
+        - subnet: ${QA_BRIDGE}
   default:
     internal: true
+    ipam:
+      config:
+        - subnet: ${QA_SUBNET}
 volumes:
   pgdata:
     labels:
@@ -41,6 +48,7 @@ services:
       db:
         condition: service_healthy
   app:
+    networks: [default, ui]
     image: eclipse-temurin:21-jre
     mem_limit: 560m
     command: ["java","-Xmx330m","-XX:ActiveProcessorCount=2","-jar","/app.jar"]

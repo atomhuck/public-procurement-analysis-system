@@ -1,0 +1,246 @@
+{
+  "sha": "915687e95de1d0675b8d81a4488ec8d25cf1253a",
+  "config": {
+    "backend/pom.xml": "75afd410961d88fae63ce48dc0460019bbec3fd2cd213adbc1878d8da1a29841",
+    "frontend/package-lock.json": "5f0893a83d08f65b0f28ef4c47e27c093ce656c233665b76e722d16307a7ab46",
+    "frontend/vitest.config.ts": "631d42aba27225a6d1f9f74601b17f687e1416ce6275b763408b9b82904cd8b7",
+    "collector/requirements-test.txt": "1922ef70bd8a7046a20060056a73647b4ca1052dac7d74afacaeda24b75bbab0",
+    "tests/quality/python.toml": "95be6051ca50fc4ebc38a7ee5592cf53d4f90f0497c82d39c45d69185ca744fc",
+    "tests/quality/measure_python.py": "fdeffe6f7e432e713932b6a28c9ac53088198af9e288db6393ea88f416e2c42e"
+  },
+  "layers": {
+    "backend": [
+      746,
+      833,
+      548,
+      726
+    ],
+    "frontend": [
+      16,
+      507,
+      16,
+      665
+    ],
+    "ops": [
+      48,
+      169,
+      8,
+      52
+    ],
+    "collector": [
+      758,
+      1143,
+      297,
+      488
+    ]
+  },
+  "checksum": "29b41cec8f423b5ac17f07495887724c629619b66f9a66d3b1b2f8dec277b7bb",
+  "tools": {
+    "java": "21.0.10",
+    "jacoco": "0.8.13",
+    "node": "22.13.1",
+    "vitest": "5.1.2",
+    "python": "3.12.4",
+    "coverage": "7.10.7",
+    "postgres": "17.11"
+  },
+  "tests": {
+    "backend": 137,
+    "collector": 58,
+    "ops": 4,
+    "frontend": 6
+  },
+  "inbox": {
+    "samples": 20,
+    "p95Ms": 655,
+    "maxMs": 701
+  },
+  "catalog": {
+    "positions": 100000,
+    "documents": 5000,
+    "receipts": 10000,
+    "runs": [
+      [
+        {
+          "path": "/?",
+          "firstMs": 744,
+          "p50Ms": 398,
+          "p95Ms": 530,
+          "maxMs": 650
+        },
+        {
+          "path": "/?q=тепл",
+          "firstMs": 448,
+          "p50Ms": 266,
+          "p95Ms": 366,
+          "maxMs": 383
+        },
+        {
+          "path": "/?q=георадар",
+          "firstMs": 281,
+          "p50Ms": 249,
+          "p95Ms": 367,
+          "maxMs": 413
+        },
+        {
+          "path": "/?planYear=2026&year=2027",
+          "firstMs": 500,
+          "p50Ms": 249,
+          "p95Ms": 360,
+          "maxMs": 365
+        },
+        {
+          "path": "/?sort=amountDesc&page=400",
+          "firstMs": 514,
+          "p50Ms": 448,
+          "p95Ms": 549,
+          "maxMs": 665
+        },
+        {
+          "path": "/?okpdPrefix=71&minAmount=100&maxAmount=1000000",
+          "firstMs": 631,
+          "p50Ms": 383,
+          "p95Ms": 2081,
+          "maxMs": 2267
+        },
+        {
+          "path": "/?q=нетрезультата",
+          "firstMs": 246,
+          "p50Ms": 215,
+          "p95Ms": 232,
+          "maxMs": 233
+        },
+        {
+          "path": "/imports/1",
+          "firstMs": 114,
+          "p50Ms": 115,
+          "p95Ms": 149,
+          "maxMs": 161
+        },
+        {
+          "path": "/imports/1?tab=documents&page=1",
+          "firstMs": 131,
+          "p50Ms": 115,
+          "p95Ms": 165,
+          "maxMs": 179
+        },
+        {
+          "path": "/imports/1?tab=documents&page=200",
+          "firstMs": 195,
+          "p50Ms": 130,
+          "p95Ms": 148,
+          "maxMs": 181
+        },
+        {
+          "path": "/imports/1?tab=receipts&page=1",
+          "firstMs": 130,
+          "p50Ms": 116,
+          "p95Ms": 149,
+          "maxMs": 229
+        },
+        {
+          "path": "/imports/1?tab=receipts&page=400",
+          "firstMs": 166,
+          "p50Ms": 165,
+          "p95Ms": 214,
+          "maxMs": 214
+        }
+      ],
+      [
+        {
+          "path": "/?",
+          "firstMs": 828,
+          "p50Ms": 383,
+          "p95Ms": 562,
+          "maxMs": 727
+        },
+        {
+          "path": "/?q=тепл",
+          "firstMs": 313,
+          "p50Ms": 266,
+          "p95Ms": 448,
+          "maxMs": 449
+        },
+        {
+          "path": "/?q=георадар",
+          "firstMs": 214,
+          "p50Ms": 215,
+          "p95Ms": 232,
+          "maxMs": 233
+        },
+        {
+          "path": "/?planYear=2026&year=2027",
+          "firstMs": 181,
+          "p50Ms": 166,
+          "p95Ms": 199,
+          "maxMs": 214
+        },
+        {
+          "path": "/?sort=amountDesc&page=400",
+          "firstMs": 298,
+          "p50Ms": 305,
+          "p95Ms": 332,
+          "maxMs": 333
+        },
+        {
+          "path": "/?okpdPrefix=71&minAmount=100&maxAmount=1000000",
+          "firstMs": 315,
+          "p50Ms": 2199,
+          "p95Ms": 2834,
+          "maxMs": 2930
+        },
+        {
+          "path": "/?q=нетрезультата",
+          "firstMs": 342,
+          "p50Ms": 282,
+          "p95Ms": 352,
+          "maxMs": 361
+        },
+        {
+          "path": "/imports/1",
+          "firstMs": 98,
+          "p50Ms": 114,
+          "p95Ms": 149,
+          "maxMs": 167
+        },
+        {
+          "path": "/imports/1?tab=documents&page=1",
+          "firstMs": 180,
+          "p50Ms": 147,
+          "p95Ms": 184,
+          "maxMs": 207
+        },
+        {
+          "path": "/imports/1?tab=documents&page=200",
+          "firstMs": 183,
+          "p50Ms": 180,
+          "p95Ms": 215,
+          "maxMs": 248
+        },
+        {
+          "path": "/imports/1?tab=receipts&page=1",
+          "firstMs": 129,
+          "p50Ms": 165,
+          "p95Ms": 195,
+          "maxMs": 196
+        },
+        {
+          "path": "/imports/1?tab=receipts&page=400",
+          "firstMs": 278,
+          "p50Ms": 166,
+          "p95Ms": 247,
+          "maxMs": 250
+        }
+      ]
+    ],
+    "checks": {
+      "/?": "805e4b07fb3e2e257748c469e3772af06b86109ff2331d85157182a092b85265",
+      "/?q=тепл": "244ea1d4d8fe887f144c91dfcfa0ff9ccd41a0502ff57ddf8b3148e54490caa5",
+      "/?q=георадар": "18c171e5ef36ec5d6d1165aafdf8204dd89f3633b1cff615e3e4f6fd37c0cd90",
+      "/?planYear=2026&year=2027": "a3e02f098e1730ec7e1e07a2fe121ad6b0ed0b0009257069ca01d405adc58717",
+      "/?sort=amountDesc&page=400": "00d6a81d3c989eefbd0e1f35f65c0c8c6076b1ac7fec26dd4cda930b8dbd6d3a",
+      "/?okpdPrefix=71&minAmount=100&maxAmount=1000000": "8f0f28f808cb8bf340da4b4e6034b9d79cbb244f089e87612fe568f50885a95c",
+      "/?q=нетрезультата": "f7b75508bac6f0098ae8f04a6636b2a25696ac38e1358af61f42070a4225a980"
+    }
+  }
+}

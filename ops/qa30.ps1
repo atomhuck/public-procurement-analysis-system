@@ -28,6 +28,8 @@ function Invoke-QaCompose($kind, [string[]]$Arguments) {
         $envFile="$root/tests/quality/empty.env"
         foreach ($key in 'ADMIN','OWNER','APP','READER','WRITER','MARK') { $vars["QA_$key"]='check-only' }
     }
+    $vars['QA_SUBNET']=if ($kind -eq 'qa30') { '10.253.210.0/27' } else { '10.253.211.0/27' }
+    $vars['QA_BRIDGE']=if ($kind -eq 'qa30') { '10.253.212.0/27' } else { '10.253.213.0/27' }
     $previous=@{}
     foreach ($key in @('QA_ADMIN','QA_OWNER','QA_APP','QA_READER','QA_WRITER','QA_MARK') + @($vars.Keys)) {
         if (!$previous.ContainsKey($key)) { $previous[$key]=[Environment]::GetEnvironmentVariable($key) }
@@ -60,6 +62,7 @@ function Assert-QaConfig($c,$kind) {
     }
     if (!$vol.labels.'procurement.isolation' -or $c.name -cne $project -or $vol.name -cne "${project}_pgdata" -or $vol.external -or
         $c.networks.default.name -cne "${project}_default" -or !$c.networks.default.internal -or
+        $c.networks.ui.name -cne "${project}_ui" -or $c.networks.ui.external -or
         $c.networks.default.external -or $s.db.environment.POSTGRES_DB -cne $db -or
         $s.app.environment.DB_URL -cne $url -or $s.migrate.environment.DB_URL -cne $url -or
         $ports.Count -ne 1 -or $ports[0].host_ip -ne '127.0.0.1' -or
@@ -68,9 +71,10 @@ function Assert-QaConfig($c,$kind) {
     }
     foreach ($name in $s.PSObject.Properties.Name) {
         $service=$s.$name
+        $expected=if ($name -eq 'app') { 'default,ui' } else { 'default' }
         if ($name -notin 'db','app','migrate' -or ($name -ne 'app' -and $service.ports) -or
             $service.network_mode -or $service.privileged -or $service.container_name -or
-            ($service.networks.PSObject.Properties.Name -join ',') -ne 'default') { throw 'Небезопасный сервис' }
+            (($service.networks.PSObject.Properties.Name | Sort-Object) -join ',') -ne $expected) { throw 'Небезопасный сервис' }
         foreach ($mount in $service.volumes) {
             if ($mount.type -eq 'volume' -and $name -eq 'db' -and $mount.source -ceq 'pgdata' -and
                 $mount.target -ceq '/var/lib/postgresql/data') { continue }

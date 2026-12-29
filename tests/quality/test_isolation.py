@@ -35,6 +35,8 @@ class Isolation(unittest.TestCase):
             "$c.services.app.ports[0].host_ip='0.0.0.0'",
             "$c.services.db.environment.POSTGRES_DB='procurement_preview'",
             "$c.networks.default.internal=$false",
+            "$c.networks.ui.name='foreign'",
+            "$c.services.db.networks=$c.services.app.networks",
             "$c.name='procurement-live'",
             "$c.services.db.volumes[0].source='other'",
         ):
