@@ -1,0 +1,54 @@
+# Только два локальных проекта. Никаких внешних томов, сборщика и доступа к ЕИС.
+name: procurement-${QA_KIND}
+networks:
+  default:
+    internal: true
+volumes:
+  pgdata:
+    labels:
+      procurement.isolation: ${QA_MARK}
+services:
+  db:
+    image: ${QA_DB_IMAGE}
+    mem_limit: 480m
+    environment:
+      POSTGRES_DB: procurement_${QA_KIND}
+      POSTGRES_PASSWORD: ${QA_ADMIN}
+      OWNER_PASSWORD: ${QA_OWNER}
+      APP_PASSWORD: ${QA_APP}
+      READER_PASSWORD: ${QA_READER}
+      WRITER_PASSWORD: ${QA_WRITER}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/ensure-roles.sh:/opt/procurement/ensure-roles.sh:ro
+      - ./tests/quality/marker.sh:/opt/procurement/demo-marker.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d procurement_${QA_KIND} -h 127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    image: eclipse-temurin:21-jre
+    mem_limit: 300m
+    command: ["java","-Xmx120m","-XX:ActiveProcessorCount=2","-jar","/app.jar"]
+    volumes: ["./data/qa30/${QA_KIND}.jar:/app.jar:ro"]
+    environment:
+      MIGRATE: "true"
+      DB_URL: jdbc:postgresql://db:5432/procurement_${QA_KIND}
+      OWNER_PASSWORD: ${QA_OWNER}
+    depends_on:
+      db:
+        condition: service_healthy
+  app:
+    image: eclipse-temurin:21-jre
+    mem_limit: 560m
+    command: ["java","-Xmx330m","-XX:ActiveProcessorCount=2","-jar","/app.jar"]
+    volumes: ["./data/qa30/${QA_KIND}.jar:/app.jar:ro"]
+    ports: ["127.0.0.1:${QA_PORT}:8080"]
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/procurement_${QA_KIND}
+      APP_PASSWORD: ${QA_APP}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
