@@ -1,0 +1,8 @@
+[tool.coverage.run]
+branch = true
+relative_files = true
+omit = ["ops/test_*.py"]
+
+[tool.coverage.report]
+# В collector/src нет __init__.py. Учитываем и не импортированные тестами модули.
+include_namespace_packages = true

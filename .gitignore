@@ -21,5 +21,7 @@ dist/
 test-results/
 playwright-report/
 coverage/
+.coverage
+.coverage.*
 .env.*
 !.env.example
