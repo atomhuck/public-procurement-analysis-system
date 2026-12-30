@@ -92,7 +92,54 @@ public class SemanticRepository {
         }
     }
 
+    /** Сравнение в одном снимке. Для M3 отключаем F только внутри этой транзакции. */
+    public Map<String,Object> compare(SearchQuery q,Map<String,String> baseline,String fingerprint,float[] vector) {
+        var methods=new LinkedHashMap<String,Object>();
+        var missing=new TreeSet<String>();
+        if (baseline.isEmpty()) missing.add("M1");
+        else {
+            var params=new HashMap<>(q.filters());
+            params.putAll(baseline);
+            try {
+                var catalog=new CatalogRepository(db,profiles).search(params);
+                methods.put("M1",catalog.rows().stream().limit(10).map(p->Map.of(
+                        "key","44:61:"+p.get("plan_number")+":"+p.get("version")+":"+p.get("ikz"),
+                        "title",p.get("title"))).toList());
+            } catch (IllegalArgumentException invalid) {
+                throw new SearchFault(400,"invalid_baseline","Проверьте правила отбора.");
+            }
+        }
+        try {
+            if (vector==null) throw SearchFault.unavailable();
+            for(String mode:List.of("semantic","hybrid")) {
+                var query=new SearchQuery(mode,q.query(),q.profile(),q.filters(),1,"");
+                var actual=find(query,fingerprint,vector);
+                String method=actual.get("effectiveMode").toString();
+                if (method.equals("M4")) methods.put("M3",top(find(query,fingerprint,vector,true)));
+                methods.put(method,top(actual));
+                if (!method.equals(actual.get("configuredMethod"))) missing.add(actual.get("configuredMethod").toString());
+            }
+        } catch (SearchFault offline) {
+            missing.addAll(List.of("M2","M3"));
+        }
+        return Map.of("methods",methods,"unavailable",missing);
+    }
+
+    private static List<Map<String,String>> top(Map<String,Object> result) {
+        var rows=JSON.valueToTree(result.get("items"));
+        var items=new ArrayList<Map<String,String>>();
+        for(var row:rows) {
+            if (items.size()==10) break;
+            items.add(Map.of("key",row.get("key").asText(),"title",row.at("/position/title").asText()));
+        }
+        return items;
+    }
+
     public Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector) {
+        return find(q,fingerprint,vector,false);
+    }
+
+    private Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector,boolean formula) {
         var index=status(fingerprint,null);
         if (index.get("version")==null) throw SearchFault.unavailable();
         var version=index.get("version").toString();
@@ -108,6 +155,7 @@ public class SemanticRepository {
         String extra = hybrid==null ? "" : "p.title,replace(lower(normalize(p.title,NFC)),'ё','е') folded,";
         String signals = hybrid==null ? "" : hybrid.signals(bind);
         var model=hybrid==null?null:FeedbackFactor.read(db,q.profile(),UUID.fromString(version));
+        if (formula) model=new FeedbackFactor("M3","M3",null,0,null,null,0,0);
         boolean active=model!=null && model.active();
         String centers="";
         if (active) {

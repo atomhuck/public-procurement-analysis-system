@@ -9,6 +9,7 @@ import { FeedbackControls } from './FeedbackControls'
 import type { Feedback } from './useFeedback'
 import { ReviewQueue, type ReviewQuery } from './ReviewQueue'
 import { ModelStatus, type ModelVersions } from './ModelStatus'
+import { ComparisonPanel, type Comparison } from './ComparisonPanel'
 import './search.css'
 
 const example = 'Разработка и актуализация схем теплоснабжения муниципальных образований'
@@ -65,6 +66,7 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
   const [selected, select] = useState(saved?.selected)
   const [error, fail] = useState<{ message: string; retry?: Request; conflict?: boolean }>()
   const [reviews, review] = useState<ReviewQuery>()
+  const [comparison, compare] = useState<Comparison>()
   const [busy, wait] = useState(false)
   const pending = useRef<AbortController | null>(null)
   useEffect(() => {
@@ -96,7 +98,26 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
       if (!job.signal.aborted) wait(false)
     }
   }
-  function submit(queue = false) {
+  async function compareModes(query: string, filters: Filters) {
+    cancel()
+    const job = new AbortController()
+    pending.current = job
+    wait(true)
+    const { q = '', profile = '' } = draft.filters
+    const sort = new URLSearchParams(url.search).get('sort') || 'dateDesc'
+    const baseline = q || profile ? { q, profile, sort, filters } : undefined
+    try {
+      const data = await api<Comparison>('/search/compare', 'POST',
+        { query, profile, filters, mode, baseline }, {}, job.signal)
+      if (!job.signal.aborted) compare(data)
+    } catch (e) {
+      if (!job.signal.aborted) fail({ message: (e as Error).message })
+    } finally {
+      if (!job.signal.aborted) wait(false)
+    }
+  }
+  function submit(queue = false, comparing = false) {
+    compare(undefined)
     const query = draft.text.trim()
     if (!query) {
       cancel()
@@ -105,6 +126,7 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
     }
     const filters = Object.fromEntries(Object.entries(draft.filters).filter(([k,v]) => hard.includes(k) && v.trim()))
     review(queue ? { query, filters, profile: draft.filters.profile } : undefined)
+    if (comparing) return void compareModes(query, filters)
     if (queue) {
       cancel()
       return
@@ -126,8 +148,9 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
         </div>
         <div className="options">
           <button type="button" onClick={() => change({ ...draft, text: example })}>Пример запроса</button>
-          <button type="button" onClick={() => { cancel(); review(undefined); change({ text: '', filters: {} }); show(undefined) }}>Очистить</button>
+          <button type="button" onClick={() => { cancel(); review(undefined); compare(undefined); change({ text: '', filters: {} }); show(undefined) }}>Очистить</button>
           <button type="button" onClick={() => submit(true)}>Мои оценки</button>
+          <button type="button" onClick={() => submit(false, true)}>Сравнить режимы</button>
           {busy && <button type="button" onClick={cancel}>Отменить</button>}
         </div>
         {mode === 'hybrid' && <div className="profileChoice">
@@ -158,7 +181,8 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
       </div>}
       {reviews && <ReviewQueue request={reviews}
         close={() => review(undefined)} />}
-      {!reviews && result && request && <>
+      {comparison && <ComparisonPanel data={comparison} close={() => compare(undefined)} />}
+      {!comparison && !reviews && result && request && <>
         <h2>{error ? 'Предыдущая выдача' : 'Результаты'} · «{request.query}»</h2>
         <div className="caption">{Object.entries(request.filters).map(([k,v]) => fields[k] + ' · ' + v).join('　')}</div>
         {result.warnings.map(w => <p className="notice" key={w}>{w}</p>)}

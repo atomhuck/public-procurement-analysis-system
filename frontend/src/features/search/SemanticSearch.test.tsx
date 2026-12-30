@@ -49,6 +49,7 @@ beforeEach(() => {
     if (url === '/api/v1/search/status') return health()
     if (url === '/api/v1/search/reviews') return reviews(options)
     if (url === '/api/v1/search/feedback/18') return Response.json(rated)
+    if (url === '/api/v1/search/compare') return post(options)
     if (url === '/api/v1/search') return post(options)
     if (url.startsWith('/api/v1/catalog')) {
       catalog(url)
@@ -286,4 +287,50 @@ test('отложенный ответ журнала после закрытия
   expect(reviews.mock.calls[0][0].signal.aborted).toBe(true)
   finish(Response.json({items:[entry], page:1}))
   await waitFor(() => expect(screen.queryByText('Моя оценка')).toBeNull())
+})
+
+test('сравнение не меняет правила, скрывает подсказки и сообщает о сбоях', async () => {
+  show('?q=тепло&profile=schemes&sort=dateAsc&year=2027')
+  fireEvent.click(await screen.findByRole('button', { name: 'По профилю' }))
+  click('Пример запроса')
+  const rows = [{ key: 'a', title }, { key: 'b', title: 'Поставка энергии' }]
+  post.mockResolvedValueOnce(Response.json({ methods: { M1: [], M2: rows, M3: rows }, unavailable: ['M4'] }))
+  click('Сравнить режимы')
+  expect(await screen.findByText('M4 недоступен')).toBeTruthy()
+  expect(body().baseline).toEqual({ q: 'тепло', profile: 'schemes', sort: 'dateAsc', filters: { year: '2027' } })
+  expect(screen.getAllByText('Не найдено')).toHaveLength(2)
+  click('Методы ВКР')
+  expect(screen.getByText(/M6 ·/)).toBeTruthy()
+  click('Слепая оценка')
+  expect(screen.getAllByRole('article')).toHaveLength(2)
+  expect(screen.queryByRole('table')).toBeNull()
+  click('Закрыть сравнение')
+  click('Очистить')
+  click('Пример запроса')
+  post.mockResolvedValueOnce(Response.json({ methods: { M2: [] }, unavailable: ['M1'] }))
+  click('Сравнить режимы')
+  expect(await screen.findByText(/Нет позиций для сравнения/)).toBeTruthy()
+  expect(body(1).baseline).toBeUndefined()
+  post.mockRejectedValueOnce(new Error('Ошибка сравнения'))
+  click('Сравнить режимы')
+  expect(await screen.findByRole('alert')).toBeTruthy()
+})
+
+test('отмена сравнения отбрасывает запоздалый результат и ошибку', async () => {
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'По смыслу' }))
+  click('Пример запроса')
+  for (const n of [1,2]) {
+    let finish!: () => void
+    post.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => n === 1 ? resolve(Response.json({ methods: {}, unavailable: [] })) : reject(new Error('Поздний ответ'))
+    }))
+    click('Сравнить режимы')
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(n))
+    click('Отменить')
+    finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Сравнение мест' })).toBeNull()
+  }
 })

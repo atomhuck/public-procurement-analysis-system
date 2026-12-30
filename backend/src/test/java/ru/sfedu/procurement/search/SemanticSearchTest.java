@@ -65,6 +65,13 @@ class SemanticSearchTest {
         mvc.perform(status).andExpect(jsonPath("$.state").value("disabled"));
         mvc.perform(post("/api/v1/search").contentType(MediaType.APPLICATION_JSON)
             .content("{\"mode\":\"semantic\",\"query\":\"схема\"}")).andExpect(status().isServiceUnavailable());
+        var compare=post("/api/v1/search/compare").contentType("application/json");
+        String base="""
+                {"mode":"hybrid","query":"схема","filters":{},
+                "baseline":{"sort":"dateDesc","profile":"","q":"","filters":{}}}
+                """;
+        mvc.perform(compare.content(base)).andExpect(jsonPath("$.methods.M1.length()").value(10))
+                .andExpect(jsonPath("$.unavailable.length()").value(2));
         when(encoder.enabled()).thenReturn(true);
         mvc.perform(status).andExpect(jsonPath("$.state").value("unavailable"));
         when(encoder.available()).thenReturn(true);
@@ -89,6 +96,14 @@ class SemanticSearchTest {
         db.update("update search_release set state='active'");
         mvc.perform(status).andExpect(jsonPath("$.state").value("ready"))
             .andExpect(jsonPath("$.eligible").value(30)).andExpect(jsonPath("$.indexed").value(30));
+        mvc.perform(compare.content(base)).andExpect(jsonPath("$.methods.M2.length()").value(10))
+                .andExpect(jsonPath("$.methods.M3.length()").value(10))
+                .andExpect(jsonPath("$.methods.M4").doesNotExist());
+        for(var bad:List.of("[]",base.replace("sort","candidateId"),base.replace("mode","candidateId"),
+                base.replace("dateDesc","unknown"),base.replace("hybrid","M4"),
+                base.replace("{}", "[]").replaceFirst("\\[\\]","{}"),base.replace("\"q\":\"\",",""),
+                base.replace("\"q\":\"\"","\"q\":3"),base.replace("\"baseline\":{","\"baseline\":0,\"other\":{")))
+            mvc.perform(compare.content(bad)).andExpect(status().isBadRequest());
         var first=mvc.perform(search.content(body)).andExpect(status().isOk())
             .andExpect(jsonPath("$.summary.total").value("38.33"))
             .andExpect(jsonPath("$.summary.missing").value(1))
@@ -128,6 +143,7 @@ class SemanticSearchTest {
         mvc.perform(search.content(filtered.toString())).andExpect(status().isOk())
             .andExpect(jsonPath("$.coverage.eligible").value(0));
         when(encoder.query(anyString())).thenThrow(new IllegalStateException());
+        mvc.perform(compare.content(body)).andExpect(jsonPath("$.unavailable.length()").value(3));
         mvc.perform(search.content(body)).andExpect(status().isServiceUnavailable());
         for (String invalid : List.of("{}", "[]", "{\"mode\":true}", body.replace("схема","  "),
                 body.replace("semantic","M5"), body.replace("схема","a".repeat(501)),

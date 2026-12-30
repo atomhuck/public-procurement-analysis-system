@@ -26,6 +26,11 @@ public class SearchController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.status());
     }
 
+    @PostMapping("/compare")
+    public ResponseEntity<?> compare(@RequestBody JsonNode body) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.compare(body));
+    }
+
     @PostMapping
     public ResponseEntity<?> search(@RequestBody JsonNode body,HttpSession session) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.search(body,session,feedback));

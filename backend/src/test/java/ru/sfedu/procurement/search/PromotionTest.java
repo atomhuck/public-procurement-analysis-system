@@ -91,7 +91,12 @@ class PromotionTest {
         assertEquals(73,result.at("/items/0/score").asInt());
         assertEquals("F",result.at("/items/0/factors/4/code").asText());
         assertNotEquals(before.get("snapshot"),result.path("snapshot").asText());
+        var comparison=json.valueToTree(repo.compare(q,Map.of("sort","dateDesc"),SemanticSearchTest.FP,vector));
+        assertEquals(4,comparison.path("methods").size());
+        assertEquals(comparison.at("/methods/M3/0/key"),comparison.at("/methods/M4/0/key"));
         pg.owner.execute("delete from semantic.centroids");
+        var unavailable=json.valueToTree(repo.compare(q,Map.of(),SemanticSearchTest.FP,vector));
+        assertEquals(2,unavailable.path("unavailable").size());
         var fallback=repo.find(q,SemanticSearchTest.FP,vector);
         assertEquals("M3",fallback.get("effectiveMode"));
         assertEquals("model_unavailable",fallback.get("fallbackReason"));
