@@ -11,7 +11,7 @@ class UpgradeTest extends SchemaTest {
     /** При повторном старте проверяем контрольные суммы Flyway
      * и логический состав пользовательских данных, включая время прочтения. */
     @Test void reopeningKeepsDataAndMigrations() {
-        assertEquals("17",flyway.info().current().getVersion().getVersion());
+        assertEquals("18",flyway.info().current().getVersion().getVersion());
         var before = manifest();
         flyway.validate();
         assertEquals(0,flyway.migrate().migrationsExecuted);
@@ -23,7 +23,8 @@ class UpgradeTest extends SchemaTest {
         for (String table : java.util.List.of("flyway_schema_history","plan_version","position",
                 "position_event","subscription","notification","notification_reason","favorite","quarantine_case","quarantine_review",
                 "search_release","search_work","relevance_interest","relevance","relevance_event","relevance_operation",
-                "learning_dataset","learning_group","model_candidate","model_activation","activation_event")) {
+                "learning_dataset","learning_group","model_candidate","model_activation","activation_event","model_run",
+                "model_bundle","model_nomination","model_decision","model_intent","model_operation","model_control_group")) {
             // Фиксированный список таблиц, стабильный порядок независимо от физического хранения.
             result.put(table,jdbc.queryForObject("""
                 select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by to_jsonb(t)::text),''))
@@ -67,6 +68,14 @@ class UpgradeTest extends SchemaTest {
         assertEquals("Карта",sql.queryForObject("select query_text from relevance_interest",String.class));
         assertEquals(5,sql.queryForObject(
                 "select count(*) from model_activation where revision=0 and candidate_id is null", Integer.class));
+        var control=Flyway.configure().dataSource(ds).target("18").load();
+        assertEquals(1,control.migrate().migrationsExecuted);
+        control.validate();
+        assertEquals(0,control.migrate().migrationsExecuted);
+        assertEquals(5,sql.queryForObject("select count(*) from model_activation where revision=0 and candidate_id is null",Integer.class));
+        assertEquals(0,sql.queryForObject("select count(*) from model_decision",Integer.class));
+        assertThrows(DataAccessException.class,()->app.execute("delete from model_bundle"));
+        assertThrows(DataAccessException.class,()->app.execute("update model_decision set result='ready'"));
         assertThrows(DataAccessException.class,()->app.execute("insert into experiment_report default values"));
         assertThrows(DataAccessException.class,()->app.execute("delete from model_candidate"));
     }

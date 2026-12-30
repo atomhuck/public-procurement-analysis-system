@@ -37,7 +37,7 @@ public final class ExportCommand {
             result.put("release",row.get("release").toString());
             result.put("encoder",encoder.fingerprint());
             result.put("cutoff",((java.sql.Timestamp)row.get("cutoff")).toInstant().toString());
-            result.put("schema",17);
+            result.put("schema",18);
             result.set("pointers",JSON.valueToTree(db.queryForList(
                     "select profile,revision,candidate_id::text as candidate from model_activation order by profile")));
             result.put("sequence",db.queryForObject("select sequence from processing_guard",Long.class));
