@@ -14,7 +14,7 @@ public final class IndexCommand {
                 env.get("ENCODER_URL"), env.get("ENCODER_FINGERPRINT")));
     }
 
-    static JdbcTemplate database(Map<String,String> env) {
+    public static JdbcTemplate database(Map<String,String> env) {
         String url = env.get("DB_URL");
         if (!"jdbc:postgresql://db:5432/procurement_qa30".equals(url))
             throw new IllegalStateException("Неверный стенд");

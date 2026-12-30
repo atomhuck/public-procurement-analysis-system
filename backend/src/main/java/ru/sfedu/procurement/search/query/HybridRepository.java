@@ -47,30 +47,38 @@ public final class HybridRepository {
         return ", "+lexical+" as l, "+dictionary+" as d, "+preference+" as o ";
     }
 
-    public static final String SCORE="""
-        round(100*(45*s+20*coalesce(l,0)+15*coalesce(d,0)+10*coalesce(o,0)) /
+    private static final String BASE="""
+        100*(45*s+20*coalesce(l,0)+15*coalesce(d,0)+10*coalesce(o,0)) /
             (45+case when l is null then 0 else 20 end+case when d is null then 0 else 15 end+
-                case when o is null then 0 else 10 end),6)
+                case when o is null then 0 else 10 end)
         """;
 
-    public List<Map<String,Object>> explain(Map<String,Object> position, BigDecimal semantic, BigDecimal exact) {
+    public static String score(boolean active) {
+        return "round("+BASE+(active ? "*(1-:alpha)+100*:alpha*f" : "")+",6)";
+    }
+
+    public List<Map<String,Object>> explain(Map<String,Object> position, BigDecimal semantic, BigDecimal exact,
+                                            FeedbackFactor model,BigDecimal feedback) {
         var codes=new ArrayList<String>();
         ((JsonNode)position.get("codes")).fieldNames().forEachRemaining(codes::add);
         var parts=extractor.extract(words,profile,(String)position.get("title"),codes);
-        var score=HybridScore.calculate(semantic.doubleValue(),parts.lexical(),parts.dictionary(),parts.preference());
+        var score=HybridScore.calculate(semantic.doubleValue(),parts.lexical(),parts.dictionary(),parts.preference(),feedback,model.alpha());
         if (exact.compareTo(score.exact())!=0) throw new IllegalStateException("Расхождение расчётов H0");
         var pref=parts.code()==null ? (codes.isEmpty()?"Коды не указаны":"Предпочтительный код не найден")
                 :"Совпадение с учебным префиксом "+String.join(", ",extractor.prefixes(profile));
         var code=factor(score,"O",parts.preference()==null?"Нет предпочтений":pref,List.of(),extractor.version());
         code.put("actualCode",parts.code());
-        return List.of(
+        var factors=new ArrayList<>(List.of(
                 factor(score,"S","Смысловая близость по модели E5",List.of(),VERSION),
                 factor(score,"L",words.isEmpty()?"В запросе нет значимых слов":"Совпадение слов запроса",
                         parts.words(),VERSION),
                 factor(score,"D",rule==null?"Направление не выбрано":rule.name()+
                         (parts.rules().isEmpty()?" · правило не выполнено":" · правило выполнено"),
                         parts.rules(),ProfileRules.VERSION),
-                code);
+                code));
+        if (model.active()) factors.add(factor(score,"F","Сходство с оценёнными работами по направлению",
+                List.of(),model.candidate().toString()));
+        return factors;
     }
 
     private static Map<String,Object> factor(HybridScore score, String code, String explanation,

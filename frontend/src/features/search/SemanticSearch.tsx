@@ -8,6 +8,7 @@ import { ScoreBreakdown, type Factor } from './ScoreBreakdown'
 import { FeedbackControls } from './FeedbackControls'
 import type { Feedback } from './useFeedback'
 import { ReviewQueue, type ReviewQuery } from './ReviewQueue'
+import { ModelStatus, type ModelVersions } from './ModelStatus'
 import './search.css'
 
 const example = 'Разработка и актуализация схем теплоснабжения муниципальных образований'
@@ -21,7 +22,7 @@ type Hit = {
 type Result = {
   page: number; items: Hit[]; hasNext: boolean; snapshot: string; effectiveMode: string
   capabilities: { feedback: boolean }
-  versions: { encoder: string; scoring: string; preferences: string }; fallbackReason: string | null
+  versions: ModelVersions & { encoder: string }; fallbackReason: string | null
   summary: CatalogResult['summary']; coverage: Coverage; warnings: string[]
 }
 type View = { request: Request; result: Result }
@@ -168,11 +169,8 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
           <div className="caption">{result.effectiveMode} · {mode === 'semantic'
             ? 'Баллы показывают сходство названий. Чем больше балл, тем ближе смысл.'
             : 'Баллы учитывают смысл, слова и доступные признаки профиля. Это не вероятность.'}</div>
-          {mode === 'hybrid' && <div className="caption">
-            {result.fallbackReason === 'no_profile' ? 'Без направления учитываются смысл и слова.' :
-              'В этом направлении нет активной обученной модели. Применены базовые веса.'}
-            {' · '}{result.versions.scoring} · {result.versions.preferences}
-          </div>}
+          {mode === 'hybrid' && <ModelStatus method={result.effectiveMode}
+            fallback={result.fallbackReason} versions={result.versions} />}
         </section>
         {!result.items.length && <p>{result.coverage.eligible ? 'Ожидаем индексацию позиций.' : 'По этим условиям позиций нет.'}</p>}
         <div className="table">

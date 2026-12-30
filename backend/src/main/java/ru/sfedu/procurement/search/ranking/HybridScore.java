@@ -9,6 +9,11 @@ public record HybridScore(BigDecimal exact, int display, Map<String,Integer> con
     private static final int[] WEIGHTS={45,20,15,10};
 
     public static HybridScore calculate(double semantic, Double lexical, Double dictionary, Double preference) {
+        return calculate(semantic,lexical,dictionary,preference,null,null);
+    }
+
+    public static HybridScore calculate(double semantic,Double lexical,Double dictionary,Double preference,
+                                        BigDecimal feedback,BigDecimal alpha) {
         Double[] values={semantic,lexical,dictionary,preference};
         int weight=0;
         var scaled=new LinkedHashMap<String,BigDecimal>();
@@ -20,6 +25,10 @@ public record HybridScore(BigDecimal exact, int display, Map<String,Integer> con
             scaled.put(ORDER.get(i), BigDecimal.valueOf(value).multiply(BigDecimal.valueOf(100L*WEIGHTS[i])));
         }
         var denominator=BigDecimal.valueOf(weight);
+        if (feedback!=null) {
+            scaled.replaceAll((key,value)->value.multiply(BigDecimal.ONE.subtract(alpha)));
+            scaled.put("F",feedback.multiply(alpha).multiply(denominator).movePointRight(2));
+        }
         var exact=scaled.values().stream().reduce(BigDecimal.ZERO,BigDecimal::add)
                 .divide(denominator,6,RoundingMode.HALF_UP);
         int display=exact.setScale(0,RoundingMode.HALF_UP).intValueExact();

@@ -13,6 +13,9 @@ class HybridScoreTest {
         var all = HybridScore.calculate(.8, .5, 1., 0.);
         assertEquals("67.777778", all.exact().toPlainString());
         assertEquals(68, all.display());
+        var learned=HybridScore.calculate(.8,.5,1.,0.,new java.math.BigDecimal("0.7"),new java.math.BigDecimal("0.1"));
+        assertEquals("68.000000",learned.exact().toPlainString());
+        assertEquals(Map.of("S",36,"L",10,"D",15,"O",0,"F",7),learned.contributions());
         assertEquals(Map.of("S",40,"L",11,"D",17,"O",0), all.contributions());
         assertEquals("70.769231", HybridScore.calculate(.8,.5,null,null).exact().toPlainString());
         assertEquals(0, HybridScore.calculate(0,null,null,null).display());

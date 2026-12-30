@@ -11,7 +11,7 @@ class UpgradeTest extends SchemaTest {
     /** При повторном старте проверяем контрольные суммы Flyway
      * и логический состав пользовательских данных, включая время прочтения. */
     @Test void reopeningKeepsDataAndMigrations() {
-        assertEquals("16",flyway.info().current().getVersion().getVersion());
+        assertEquals("17",flyway.info().current().getVersion().getVersion());
         var before = manifest();
         flyway.validate();
         assertEquals(0,flyway.migrate().migrationsExecuted);
@@ -22,7 +22,8 @@ class UpgradeTest extends SchemaTest {
         var result = new java.util.TreeMap<String,String>();
         for (String table : java.util.List.of("flyway_schema_history","plan_version","position",
                 "position_event","subscription","notification","notification_reason","favorite","quarantine_case","quarantine_review",
-                "search_release","search_work","relevance_interest","relevance","relevance_event","relevance_operation")) {
+                "search_release","search_work","relevance_interest","relevance","relevance_event","relevance_operation",
+                "learning_dataset","learning_group","model_candidate","model_activation","activation_event")) {
             // Фиксированный список таблиц, стабильный порядок независимо от физического хранения.
             result.put(table,jdbc.queryForObject("""
                 select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by to_jsonb(t)::text),''))
@@ -49,6 +50,25 @@ class UpgradeTest extends SchemaTest {
         assertThrows(DataAccessException.class,()->app.execute("delete from relevance_event"));
         assertThrows(DataAccessException.class,()->app.execute("update relevance_operation set response='{}'"));
         assertThrows(DataAccessException.class,()->new JdbcTemplate(role("eis_writer")).execute("select * from relevance"));
+    }
+
+    @Test void learningUpgradeHasFiveIndependentPointersWithoutVectors() {
+        var admin=new JdbcTemplate(role(db.getUsername()));
+        admin.execute("create database learning_upgrade owner eis_owner");
+        var ds=new DriverManagerDataSource(db.getJdbcUrl().replace("/"+db.getDatabaseName(),"/learning_upgrade"),
+                "eis_owner",db.getPassword());
+        Flyway.configure().dataSource(ds).target("16").load().migrate();
+        var sql=new JdbcTemplate(ds);
+        sql.update("insert into relevance_interest(profile,normalization,query_text) values('geo','nfc-space-v1','Карта')");
+        var upgraded=Flyway.configure().dataSource(ds).target("17").load();
+        assertEquals(1,upgraded.migrate().migrationsExecuted);
+        upgraded.validate();
+        assertEquals(0,upgraded.migrate().migrationsExecuted);
+        assertEquals("Карта",sql.queryForObject("select query_text from relevance_interest",String.class));
+        assertEquals(5,sql.queryForObject(
+                "select count(*) from model_activation where revision=0 and candidate_id is null", Integer.class));
+        assertThrows(DataAccessException.class,()->app.execute("insert into experiment_report default values"));
+        assertThrows(DataAccessException.class,()->app.execute("delete from model_candidate"));
     }
 
     @Test void existingVolumeIsClosedUntilReconciliation() {

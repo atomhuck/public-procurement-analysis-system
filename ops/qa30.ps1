@@ -1,9 +1,13 @@
 #requires -Version 7.3
 [CmdletBinding()]
 param(
-    [ValidateSet('check','init','baseline','stop','up','seed','index-status','rebuild','simulate-outage','restore-model')][string]$Action='check',
+    [ValidateSet('check','init','baseline','stop','up','seed','index-status','rebuild','simulate-outage','restore-model','export','train','promote','rollback')][string]$Action='check',
     [ValidateSet('qa30','base30')][string]$Target='qa30',
     [ValidateSet('S')][string]$Dataset='S',
+    [ValidatePattern('^[0-9a-f]{32}$')][string]$RunId,
+    [ValidateSet('design','schemes','geo','gis','eco')][string]$Profile,
+    [ValidateRange(0,2147483647)][int]$Revision=0,
+    [switch]$DryRun,
     [switch]$WithoutEncoder,
     [switch]$DefinitionOnly
 )
@@ -187,9 +191,14 @@ if ($DefinitionOnly) { return }
 Push-Location $root
 try {
     if ($Action -eq 'baseline') { $Target='base30' }
-    if ($Action -in 'index-status','rebuild','simulate-outage','restore-model' -and $Target -ne 'qa30') {
+    if ($Action -in 'index-status','rebuild','simulate-outage','restore-model','export','train','promote','rollback' -and $Target -ne 'qa30') {
         throw 'Операции с индексом разрешены только на qa30'
     }
+    if ($Action -in 'export','train','promote' -and !$RunId) { throw 'Нужен уникальный RunId' }
+    if ($Action -in 'promote','rollback' -and (!$DryRun -or !$Profile)) {
+        throw 'Только предварительная проверка с -DryRun и -Profile'
+    }
+    $folder="$store/runs/$RunId"
     $targets=if ($Action -in 'check','init') { 'qa30','base30' } else { $Target }
     foreach ($kind in $targets) { Test-QaProject $kind }
     switch ($Action) {
@@ -210,6 +219,28 @@ try {
             if ($Target -ne 'qa30') { throw 'Учебные наборы загружаются только в qa30' }
             $sql=python -X utf8 tests/intelligence/seed.py --dataset $Dataset
             $sql | docker exec -i procurement-qa30-db-1 psql -X -U postgres -d procurement_qa30 -v ON_ERROR_STOP=1
+        }
+        export {
+            $sha=git rev-parse HEAD
+            python -B -m intelligence.dataset prepare $RunId $sha
+            Invoke-QaCompose qa30 @('run','--rm','--no-deps','-e','INDEX_COMMAND=export','-e',"RUN_ID=$RunId",
+                '-v',"${folder}:/experiment",'app')
+            python -B -m intelligence.dataset seal $RunId $sha
+        }
+        train {
+            # Контрольные ответы остаются вне контейнера. Нет сети, паролей БД и Docker socket.
+            $digest=(Get-Content "$folder/manifest.json" -Raw | ConvertFrom-Json).digest
+            if ($digest -cnotmatch '^[0-9a-f]{64}$') { throw 'Нет отпечатка' }
+            New-Item -ItemType Directory -Path "$folder/trained" | Out-Null
+            docker run --rm --network none --read-only --no-healthcheck --memory 800m --cpus 2 `
+                --cap-drop ALL --security-opt no-new-privileges `
+                -v "${root}/intelligence:/app/intelligence:ro" -v "$folder/development:/input:ro" `
+                -v "$folder/trained:/output" procurement-qa30-encoder:local python -m intelligence.train $RunId $digest
+        }
+        { $_ -in 'promote','rollback' } {
+            $hash=if ($Action -eq 'promote') { python -B -m intelligence.dataset verify $RunId $Profile } else { 'previous' }
+            Invoke-QaCompose qa30 @('run','--rm','--no-deps','-e','INDEX_COMMAND=preview','-e',"MODEL_ACTION=$Action",
+                '-e',"MODEL_PROFILE=$Profile",'-e',"MODEL_REVISION=$Revision",'-e',"MODEL_HASH=$hash",'app')
         }
         index-status { Invoke-RestMethod 'http://127.0.0.1:18300/api/v1/search/status' -NoProxy -TimeoutSec 10 }
         rebuild { Invoke-QaCompose qa30 @('run','--rm','--no-deps','-e','INDEX_COMMAND=rebuild','app') }

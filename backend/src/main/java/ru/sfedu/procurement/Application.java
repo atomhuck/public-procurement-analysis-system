@@ -17,6 +17,15 @@ public class Application {
             ru.sfedu.procurement.search.index.IndexCommand.rebuild(System.getenv());
             return;
         }
+        if ("export".equals(System.getenv("INDEX_COMMAND"))) {
+            try { ru.sfedu.procurement.search.experiment.ExportCommand.run(System.getenv()); }
+            catch(java.io.IOException e) { throw new IllegalStateException("Нет файла среза",e); }
+            return;
+        }
+        if ("preview".equals(System.getenv("INDEX_COMMAND"))) {
+            ru.sfedu.procurement.search.experiment.ReleaseCommand.preview(System.getenv());
+            return;
+        }
         SpringApplication.run(Application.class, args);
     }
 

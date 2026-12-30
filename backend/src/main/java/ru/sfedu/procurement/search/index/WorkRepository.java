@@ -86,6 +86,7 @@ public class WorkRepository {
         db.update("update search_release set state='ready' where id=? and state='building'",id);
         db.update("update search_release set state='retired' where state='active'");
         db.update("update search_release set state='active' where id=?",id);
+        db.update("update model_activation set release_id=? where candidate_id is null",id);
         return true;
     }
 

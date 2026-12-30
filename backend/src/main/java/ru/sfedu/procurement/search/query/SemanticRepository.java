@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.*;
 import ru.sfedu.procurement.catalog.*;
 import ru.sfedu.procurement.search.ranking.FactorExtractor;
+import ru.sfedu.procurement.search.ranking.FeedbackFactor;
 import ru.sfedu.procurement.web.Rows;
 import static ru.sfedu.procurement.plans.PlanSnapshot.JSON;
 
@@ -106,7 +107,16 @@ public class SemanticRepository {
         var hybrid = q.mode().equals("hybrid") ? new HybridRepository(extractor,q) : null;
         String extra = hybrid==null ? "" : "p.title,replace(lower(normalize(p.title,NFC)),'ё','е') folded,";
         String signals = hybrid==null ? "" : hybrid.signals(bind);
-        String scoreSql = hybrid==null ? "round(100*s,6)" : HybridRepository.SCORE;
+        var model=hybrid==null?null:FeedbackFactor.read(db,q.profile(),UUID.fromString(version));
+        boolean active=model!=null && model.active();
+        String centers="";
+        if (active) {
+            bind.put("candidate",model.candidate());
+            bind.put("alpha",model.alpha());
+            centers=" join semantic.centroids c on c.candidate_id=:candidate ";
+            signals+=FeedbackFactor.SIGNAL;
+        } else signals+=",null::numeric as f ";
+        String scoreSql = hybrid==null ? "round(100*s,6)" : HybridRepository.score(active);
         String sql="""
             with allowed as materialized (
                 select p.id,p.plan_number,p.version,p.ikz,v.customer_id,p.amount,
@@ -117,12 +127,13 @@ public class SemanticRepository {
             """+signals+"""
                 from allowed a join search_work w on w.release_id=:release and w.position_id=a.id and w.state='done'
                 join semantic.embedding e using(release_id,position_id)
+            """+centers+"""
             ), scored as (
                 select available.*,
             """+scoreSql+"""
                     as score from available
             ), ranked as materialized (
-                select id,key,s,score,customer_id,amount,
+                select id,key,s,f,score,customer_id,amount,
                     row_number() over(order by score desc,plan_number collate "C",version,ikz collate "C") as rank
                 from scored
             ), totals as (
@@ -133,13 +144,13 @@ public class SemanticRepository {
                     encode(sha256(convert_to(coalesce(string_agg(key,',' order by rank),''),'UTF8')),'hex') keys
                 from ranked
             )
-            select totals.*,page.id,page.key,page.rank,page.score,page.s from totals left join
+            select totals.*,page.id,page.key,page.rank,page.score,page.s,page.f from totals left join
                 (select * from ranked where rank>:offset and rank<=:offset+25) page on true order by page.rank
             """;
         var hits=named.queryForList(sql,bind);
         var first=hits.getFirst();
         String method = hybrid==null ? "semantic-1" : HybridRepository.VERSION;
-        String signature = hybrid==null ? method : method+":"+ProfileRules.VERSION+":"+extractor.version();
+        String signature = hybrid==null ? method : method+":"+ProfileRules.VERSION+":"+extractor.version()+":"+model;
         String hash=snapshot(q,version+":"+signature,(String)first.get("keys"));
         if (q.page()>1 && !hash.equals(q.snapshot()))
             throw new SearchFault(409,"snapshot_changed","Состав или порядок изменился. Откройте первую страницу.");
@@ -160,18 +171,18 @@ public class SemanticRepository {
             int score=((BigDecimal)hit.get("score")).setScale(0,RoundingMode.HALF_UP).intValue();
             item.put("score",score);
             item.put("factors",hybrid!=null
-                    ? hybrid.explain(position,(BigDecimal)hit.get("s"),(BigDecimal)hit.get("score"))
+                    ? hybrid.explain(position,(BigDecimal)hit.get("s"),(BigDecimal)hit.get("score"),model,(BigDecimal)hit.get("f"))
                     : List.of(Map.of("code","S","applicable",true,"contribution",score,
                     "explanation","Смысловая близость запроса к названию по E5","fragments",List.of(),"version",version)));
             item.put("feedback",null);
             item.put("contextToken",null);
             items.add(item);
         }
-        return response(q,hash,items,first,index,fingerprint,method);
+        return response(q,hash,items,first,index,fingerprint,method,model);
     }
 
     private Map<String,Object> response(SearchQuery q,String hash,List<Map<String,Object>> items,
-                                               Map<String,Object> row,Map<String,Object> index,String fingerprint,String method) {
+                                               Map<String,Object> row,Map<String,Object> index,String fingerprint,String method,FeedbackFactor model) {
         long count=(long)row.get("positions"), eligible=(long)row.get("eligible"), failed=(long)row.get("failed");
         var versions=new LinkedHashMap<String,Object>();
         versions.put("encoder",fingerprint);
@@ -182,13 +193,16 @@ public class SemanticRepository {
         if (hybrid) {
             versions.put("dictionary",ProfileRules.VERSION);
             versions.put("preferences",extractor.version());
-            versions.put("profileRevision",0);
+            versions.put("profileRevision",model.revision());
+            versions.put("candidateId",model.candidate());
+            versions.put("positiveCount",model.positives());
+            versions.put("negativeCount",model.negatives());
         }
         var result=new LinkedHashMap<String,Object>();
         result.put("requestedMode",q.mode());
-        result.put("configuredMethod",hybrid?"M3":"M2");
-        result.put("effectiveMode",hybrid?"M3":"M2");
-        result.put("fallbackReason",hybrid?(q.profile().isEmpty()?"no_profile":"no_active_model"):null);
+        result.put("configuredMethod",hybrid?model.configured():"M2");
+        result.put("effectiveMode",hybrid?model.effective():"M2");
+        result.put("fallbackReason",hybrid?model.fallback():null);
         result.put("versions",versions);
         result.put("capabilities",Map.of("feedback",false));
         result.put("snapshot",hash);
