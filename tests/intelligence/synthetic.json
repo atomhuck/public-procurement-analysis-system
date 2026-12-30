@@ -27,7 +27,7 @@
       181,
       200
     ],
-    "fold": "(planNumber - 101) % 5",
+    "fold": "zero-based index after sorting by SHA256(30|min_plan), min_plan, modulo 5",
     "perPlan": 10,
     "groups": "one plan and all its revisions, all profiles, no linked duplicates across groups",
     "primary": "nDCG@10",

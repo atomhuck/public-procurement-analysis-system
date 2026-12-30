@@ -9,7 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import ru.sfedu.procurement.catalog.*;
 import ru.sfedu.procurement.search.index.EncoderClient;
-import ru.sfedu.procurement.search.ranking.*;
+import ru.sfedu.procurement.search.ranking.FactorExtractor;
 import static ru.sfedu.procurement.plans.PlanSnapshot.JSON;
 
 /** Снимает состояние стенда в одной транзакции. Кодирование автономного учебного корпуса идёт уже после неё. */
@@ -38,6 +38,8 @@ public final class ExportCommand {
             result.put("encoder",encoder.fingerprint());
             result.put("cutoff",((java.sql.Timestamp)row.get("cutoff")).toInstant().toString());
             result.put("schema",17);
+            result.set("pointers",JSON.valueToTree(db.queryForList(
+                    "select profile,revision,candidate_id::text as candidate from model_activation order by profile")));
             result.put("sequence",db.queryForObject("select sequence from processing_guard",Long.class));
             return result;
         });
@@ -55,6 +57,7 @@ public final class ExportCommand {
             terms.put(rule.id(),extractor.words(text));
         }
         var rows=input.required("positions");
+        BenchmarkService.verify(rows);
         var output=snapshot.putArray("positions");
         for (int i=0;i<rows.size();i+=8) {
             var names=new ArrayList<String>();
@@ -69,15 +72,8 @@ public final class ExportCommand {
                 var codes=new ArrayList<String>();
                 source.required("codes").forEach(code->codes.add(code.asText()));
                 for (String profile:queries.keySet()) {
-                    double dot=0;
-                    var query=queries.get(profile);
-                    for (int k=0;k<vector.length;k++) dot+=(double)query[k]*vector[k];
-                    double s=Math.clamp((1+dot)/2,0,1);
                     var parts=extractor.extract(terms.get(profile),profile,names.get(j),codes);
-                    var h0=HybridScore.calculate(s,parts.lexical(),parts.dictionary(),parts.preference());
-                    var profileRow=signals.putObject(profile);
-                    profileRow.put("s",s).put("l",parts.lexical()).put("d",parts.dictionary())
-                            .put("o",parts.preference()).put("baseline",h0.exact());
+                    signals.set(profile,BenchmarkService.features(source,codes,parts,vector,queries.get(profile)));
                 }
             }
         }

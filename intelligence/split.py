@@ -1,3 +1,4 @@
+from hashlib import sha256
 """Проверка уже закреплённых границ. Выбор лучшего разбиения по ответам запрещён."""
 from datetime import datetime
 
@@ -18,7 +19,7 @@ def partition(rows, cutoff, origin, demo_plans=()):
     seen = set()
     for row in rows:
         part = row["split"]
-        pair = (row["profile"], row["task"], row["key"])
+        pair = (row["profile"], row["task"], row.get("phrase",row["task"]), row["key"])
         if not all(pair) or pair in seen or part not in result:
             raise ValueError("Неверная пара или повтор")
         seen.add(pair)
@@ -34,3 +35,22 @@ def partition(rows, cutoff, origin, demo_plans=()):
     for data in result.values():
         data.sort(key=lambda r: (r["profile"], r["task"], r["key"]))
     return result
+
+
+class Insufficient(ValueError):
+    """Корректный набор с недостаточным количеством примеров."""
+
+
+def assign(rows):
+    groups, plans, keys = {}, {}, {}
+    for row in rows:
+        group, plan = row["group"],row["plan"]
+        if (row["split"] != "train" or plans.setdefault(plan,group) != group
+                or keys.setdefault(row["key"],plan) != plan):
+            raise ValueError("Пересечение групп")
+        groups[group] = min(plan,groups.get(group,plan))
+    if len(groups)<5:
+        raise Insufficient("Нужно пять групп")
+    def priority(group):
+        return sha256(("30|"+groups[group]).encode()).digest(), groups[group]
+    return {g:i%5 for i,g in enumerate(sorted(groups,key=priority))}

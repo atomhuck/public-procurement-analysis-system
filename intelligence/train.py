@@ -1,7 +1,7 @@
 """M4. Обучение получает только train и validation. Выход не меняет указатель приложения."""
 from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
-from math import log2
+from intelligence.metrics import score
 from pathlib import Path
 import sys
 
@@ -51,13 +51,10 @@ def feature(vector, model):
 
 
 def metrics(graded):
-    def dcg(values):
-        return sum((2**grade-1)/log2(i+2) for i, grade in enumerate(values[:10]))
-
-    ideal = dcg(sorted(graded, reverse=True))
-    if not ideal:
+    result = score(list(range(len(graded))),dict(enumerate(graded)))
+    if result["status"] != "measured":
         raise ValueError("Нет положительных примеров в задаче")
-    return dcg(graded)/ideal, sum(g > 0 for g in graded[:50])/sum(g > 0 for g in graded)
+    return result["ndcg_at_10"],result["recall_at_50"]
 
 
 def choose(scores):

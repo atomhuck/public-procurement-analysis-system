@@ -49,6 +49,7 @@ class ExportTest {
         assertThrows(IllegalArgumentException.class,()->ExportCommand.export(pg.app,client,folder,"other"));
         ExportCommand.export(pg.app,client,folder,"test");
         var result=JSON.readTree(folder.resolve("features.json").toFile());
+        assertEquals(5,result.path("pointers").size());
         assertEquals(9,result.path("positions").size());
         assertEquals(100,result.at("/positions/8/profiles/schemes/baseline").asInt());
         assertTrue(result.at("/positions/0/profiles/geo/o").isNull());

@@ -1,7 +1,7 @@
 #requires -Version 7.3
 [CmdletBinding()]
 param(
-    [ValidateSet('check','init','baseline','stop','up','seed','index-status','rebuild','simulate-outage','restore-model','export','train','promote','rollback')][string]$Action='check',
+    [ValidateSet('check','init','baseline','stop','up','seed','index-status','rebuild','simulate-outage','restore-model','export','train','train-catboost','evaluate','report','promote','rollback')][string]$Action='check',
     [ValidateSet('qa30','base30')][string]$Target='qa30',
     [ValidateSet('S')][string]$Dataset='S',
     [ValidatePattern('^[0-9a-f]{32}$')][string]$RunId,
@@ -27,7 +27,7 @@ function Invoke-QaCompose($kind, [string[]]$Arguments) {
     # Не наследуем .env, пароли и выбор Compose-проекта рабочего места.
     $port=Get-QaPort $kind
     $envFile="$store/$kind.env"
-    $inspect=$Arguments[0] -eq 'config'
+    $inspect='config' -in $Arguments
     $vars=@{QA_KIND=$kind; QA_PORT=$port; QA_DB_IMAGE='postgres:17.11-bookworm'}
     if (!(Test-Path -LiteralPath $envFile)) {
         if (!$inspect) { throw 'Сначала init' }
@@ -58,7 +58,7 @@ function Invoke-QaCompose($kind, [string[]]$Arguments) {
 }
 
 function Read-QaConfig($kind) {
-    Invoke-QaCompose $kind @('config','--format','json') | ConvertFrom-Json
+    Invoke-QaCompose $kind @('--profile','offline','config','--format','json') | ConvertFrom-Json
 }
 
 function Assert-QaConfig($c,$kind) {
@@ -86,6 +86,17 @@ function Assert-QaConfig($c,$kind) {
     }
     foreach ($name in $s.PSObject.Properties.Name) {
         $service=$s.$name
+        if ($name -eq 'experiment') {
+            if ($service.network_mode -ne 'none' -or !$service.read_only -or $service.networks -or
+                $service.environment -or $service.privileged -or $service.ports -or $service.devices -or
+                $service.image -cne 'procurement-qa30-experiment:local' -or
+                @($service.volumes).Count -ne 1 -or !$service.volumes[0].read_only -or
+                $service.volumes[0].target -ne '/app/intelligence' -or
+                [IO.Path]::GetFullPath($service.volumes[0].source) -ne [IO.Path]::GetFullPath("$root/intelligence")) {
+                throw 'Чужая сеть, параметры или файлы исполнителя обучения'
+            }
+            continue
+        }
         $expected=if ($name -eq 'app') { 'default,inference,ui' } elseif ($name -eq 'encoder') { 'inference' } else { 'default' }
         if ($name -notin 'db','app','migrate','encoder' -or ($name -ne 'app' -and $service.ports) -or
             $service.network_mode -or $service.privileged -or $service.container_name -or
@@ -191,10 +202,10 @@ if ($DefinitionOnly) { return }
 Push-Location $root
 try {
     if ($Action -eq 'baseline') { $Target='base30' }
-    if ($Action -in 'index-status','rebuild','simulate-outage','restore-model','export','train','promote','rollback' -and $Target -ne 'qa30') {
+    if ($Action -in 'index-status','rebuild','simulate-outage','restore-model','export','train','train-catboost','evaluate','report','promote','rollback' -and $Target -ne 'qa30') {
         throw 'Операции с индексом разрешены только на qa30'
     }
-    if ($Action -in 'export','train','promote' -and !$RunId) { throw 'Нужен уникальный RunId' }
+    if ($Action -in 'export','train','train-catboost','evaluate','report','promote' -and !$RunId) { throw 'Нужен уникальный RunId' }
     if ($Action -in 'promote','rollback' -and (!$DryRun -or !$Profile)) {
         throw 'Только предварительная проверка с -DryRun и -Profile'
     }
@@ -236,6 +247,24 @@ try {
                 --cap-drop ALL --security-opt no-new-privileges `
                 -v "${root}/intelligence:/app/intelligence:ro" -v "$folder/development:/input:ro" `
                 -v "$folder/trained:/output" procurement-qa30-encoder:local python -m intelligence.train $RunId $digest
+        }
+        { $_ -in 'train-catboost','evaluate','report' } {
+            $destination="$store/experiments/$RunId"
+            $hash=(Get-Content "$folder/manifest.json" -Raw | ConvertFrom-Json).digest
+            if ($hash -cnotmatch '^[0-9a-f]{64}$') { throw 'Нет отпечатка' }
+            $job=@('--profile','offline','run','--rm','--no-deps','-v',"$folder/trained:/centers:ro")
+            if ($Action -eq 'train-catboost') {
+                New-Item -ItemType Directory -Path $destination | Out-Null
+                Invoke-QaCompose qa30 ($job+@('-v',"$folder/development:/input:ro",'-v',"${destination}:/output",
+                    'experiment','python','-m','intelligence.experiments.select',$RunId,$hash))
+            } elseif ($Action -eq 'evaluate') {
+                New-Item -ItemType Directory -Path "$destination/scored" | Out-Null
+                Invoke-QaCompose qa30 ($job+@('-v',"$folder/scoring:/input:ro",'-v',"${destination}:/models:ro",
+                    '-v',"$destination/scored:/output",'experiment','python','-m','intelligence.experiments.scoring',$RunId,$hash))
+                python -B -m intelligence.evaluate evaluate $RunId
+            } else {
+                python -B -m intelligence.evaluate report $RunId
+            }
         }
         { $_ -in 'promote','rollback' } {
             $hash=if ($Action -eq 'promote') { python -B -m intelligence.dataset verify $RunId $Profile } else { 'previous' }

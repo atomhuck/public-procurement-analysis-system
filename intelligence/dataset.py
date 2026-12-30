@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import sys
 
-from intelligence.split import partition
+from intelligence.split import partition, assign
 
 TOPICS = {
     "design": ("Проектирование сетей водоснабжения", "Инженерные изыскания для реконструкции водовода"),
@@ -45,7 +45,7 @@ def fixture(run, spec):
                 topic = list(TOPICS)[(plan+index) % 5]
                 item = plan*100+index
                 positions.append(dict(key=f"44:61:{number}:1:{item:036}", plan=number, group=number,
-                                      split=part, customer=str(1 + plan % 17), fold=(plan-101) % 5,
+                                      split=part, customer=str(1 + plan % 17),
                                       title=f"{TOPICS[topic][index//5]} в районе {plan}",
                                       codes=[] if item % 7 == 0 else ["71.12.1" if index % 3 else "71.120"],
                                       amount=None if item % 11 == 0 else str(item*10),
@@ -75,7 +75,12 @@ def seal(root, run, spec, sha):
             rows.append(dict(**pos, **entry["profiles"][profile], profile=profile, task=profile,
                              grade=grade, observed=features["cutoff"], origin="synthetic", vector=entry["vector"]))
     parts = partition(rows, features["cutoff"], "synthetic", {f"{i:018}" for i in range(1, 53)})
-    manifest = dict(**features, corpus=digest(source["positions"]), queries=digest(source["queries"]),
+    scoring = [{k:v for k,v in row.items() if k != "grade"} for row in parts["test"]]
+    groups = sorted({row["group"] for row in scoring})
+    folds = assign(parts["train"]) if len({r["group"] for r in parts["train"]})>=5 else {}
+    (root/"scoring").mkdir()
+    write(root/"scoring"/"positions.json",scoring)
+    manifest = dict(controls=groups, scoring=digest(scoring), folds=folds, **features, corpus=digest(source["positions"]), queries=digest(source["queries"]),
                     labels=VERSION, instructions=VERSION, split=digest(spec["experiment"]), sha=sha,
                     hashes={k: digest(v) for k, v in parts.items()})
     for area in ("development", "sealed"):
