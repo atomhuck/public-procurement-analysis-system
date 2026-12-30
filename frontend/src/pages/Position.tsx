@@ -1,3 +1,4 @@
+import { PositionDecision } from '../features/search/SemanticSearch'
 import { Confirmation } from '../components/Confirmation'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -136,6 +137,7 @@ export default function Position() {
       <Confirmation>{success}</Confirmation>
       {error && <State error={error} />}
       <Facts p={p} />
+      {url.state?.searchKey && <PositionDecision id={p.id} source={url.state.searchKey} />}
       {p.trackId && <History key={url.pathname} id={p.trackId} />}
     </>
   )

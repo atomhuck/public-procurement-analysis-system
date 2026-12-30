@@ -57,7 +57,10 @@ class SemanticSearchTest {
         when(encoder.query(anyString())).thenReturn(query);
         var repo = new SemanticRepository(db, new ProfileRules());
         var service = new SearchService(encoder, repo);
-        var mvc = MockMvcBuilders.standaloneSetup(new SearchController(service)).build();
+        var feedback=new ru.sfedu.procurement.search.feedback.FeedbackService(db,
+                new org.springframework.transaction.support.TransactionTemplate(
+                        new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.getDataSource())));
+        var mvc = MockMvcBuilders.standaloneSetup(new SearchController(service,feedback)).build();
         var status = get("/api/v1/search/status");
         mvc.perform(status).andExpect(jsonPath("$.state").value("disabled"));
         mvc.perform(post("/api/v1/search").contentType(MediaType.APPLICATION_JSON)
@@ -91,6 +94,9 @@ class SemanticSearchTest {
             .andExpect(jsonPath("$.summary.missing").value(1))
             .andExpect(jsonPath("$.items[0].position.id").value("1"))
             .andExpect(jsonPath("$.items[0].position.payments.2026").value("10.05"))
+            .andExpect(jsonPath("$.capabilities.feedback").value(true))
+            .andExpect(jsonPath("$.items[0].contextToken").isString())
+            .andExpect(jsonPath("$.items[0].feedback.revision").value(0))
             .andExpect(jsonPath("$.items[0].score").value(100))
             .andExpect(jsonPath("$.items[1].score").value(50))
             .andExpect(jsonPath("$.items[1].position.id").value("3"))

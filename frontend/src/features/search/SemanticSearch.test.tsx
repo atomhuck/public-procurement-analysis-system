@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom'
 import Catalog from '../../pages/Catalog'
+import { PositionDecision } from './SemanticSearch'
+import { useLocation } from 'react-router-dom'
 
 const example = 'Разработка и актуализация схем теплоснабжения муниципальных образований'
 const title = 'Корректировка существующей схемы теплоснабжения'
@@ -32,6 +34,10 @@ const result = {
 const post = vi.fn<(options: RequestInit) => Promise<Response>>()
 const health = vi.fn<() => Promise<Response>>()
 const catalog = vi.fn()
+const reviews = vi.fn()
+const feedback = { value: 'clear', priority: false, revision: 0 }
+const rated = { value: 'suitable', priority: true, revision: 1 }
+const entry = { ...result.items[0], contextToken: 'nonce', feedback }
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn())
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -41,6 +47,8 @@ beforeEach(() => {
     if (url === '/api/v1/csrf') return Response.json({ token: 'local' })
     if (url === '/api/v1/profiles') return Response.json([{ id: 'schemes', name: 'Схемы и программы' }])
     if (url === '/api/v1/search/status') return health()
+    if (url === '/api/v1/search/reviews') return reviews(options)
+    if (url === '/api/v1/search/feedback/18') return Response.json(rated)
     if (url === '/api/v1/search') return post(options)
     if (url.startsWith('/api/v1/catalog')) {
       catalog(url)
@@ -58,7 +66,9 @@ afterEach(() => {
 
 function Back() {
   const navigate = useNavigate()
-  return <button onClick={() => navigate(-1)}>Вернуться в поиск</button>
+  const url = useLocation()
+  return <><PositionDecision id="18" source={url.state.searchKey} />
+    <button onClick={() => navigate(-1)}>Вернуться в поиск</button></>
 }
 function show(params = '') {
   return render(
@@ -214,4 +224,66 @@ test('профиль смягчается, обязательные услови
   const href = screen.getByRole('link',{ name: 'Создать подписку' }).getAttribute('href')!
   expect(decodeURIComponent(href)).not.toContain('Свободное')
   expect(href).toContain('profile=schemes')
+})
+
+test('журнал без E5, страницы, ошибка и обновление без самопроизвольной отправки черновика', async () => {
+  const page = { items: [entry, { ...entry, contextToken: 'nonce2', archived: true,
+    position: { ...position, id: '19' } }], page: 1, hasNext: true }
+  reviews.mockRejectedValueOnce(new Error('Ошибка чтения'))
+    .mockResolvedValueOnce(Response.json(page))
+    .mockResolvedValueOnce(Response.json({ items: [], page: 2, hasNext: false }))
+    .mockResolvedValueOnce(Response.json(page))
+    .mockResolvedValueOnce(Response.json({ ...page, items: [{ ...entry, archived: true }] }))
+  show('?year=2027')
+  click('По смыслу')
+  setText('Сети')
+  click('Мои оценки')
+  await screen.findByText('Ошибка чтения')
+  click('Обновить список')
+  await screen.findByText('Следующие решения')
+  click('Приоритетная')
+  await screen.findByText('Решение сохранено')
+  click('Следующие решения')
+  await screen.findByText('Позиции с таким статусом не найдены.')
+  click('Предыдущие решения')
+  await screen.findByText('Следующие решения')
+  fireEvent.change(screen.getByLabelText('Статус решения'), { target: { value: 'rated' } })
+  await waitFor(() => expect(reviews).toHaveBeenCalledTimes(5))
+  await screen.findByText('Архивная редакция')
+  setText('другой')
+  expect(reviews).toHaveBeenCalledTimes(5)
+  expect(post).not.toHaveBeenCalled()
+  click('К результатам поиска')
+  expect(screen.queryByText('Архивная редакция')).toBeNull()
+})
+
+test('оценка доступна в выдаче и карточке, возврат сохраняет значение', async () => {
+  post.mockResolvedValueOnce(Response.json({ ...result, capabilities: { feedback: true }, items: [entry,
+    { ...entry, key: 'other', position: { ...position, id: '19' } }] }))
+  show()
+  click('По смыслу')
+  search()
+  await screen.findByText('Моя оценка')
+  click('Приоритетная')
+  await screen.findByText('Решение сохранено')
+  fireEvent.click(screen.getByText('Открыть позицию'))
+  expect(button('Приоритетная').getAttribute('aria-pressed')).toBe('true')
+  click('Подходит')
+  await screen.findByText('Решение сохранено')
+  click('Вернуться в поиск')
+  expect(button('Подходит').getAttribute('aria-pressed')).toBe('true')
+})
+
+test('отложенный ответ журнала после закрытия не меняет список', async () => {
+  let finish!: (data: Response) => void
+  reviews.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  show()
+  click('По смыслу')
+  setText('Сети')
+  click('Мои оценки')
+  await waitFor(() => expect(reviews).toHaveBeenCalledTimes(1))
+  click('К результатам поиска')
+  expect(reviews.mock.calls[0][0].signal.aborted).toBe(true)
+  finish(Response.json({items:[entry], page:1}))
+  await waitFor(() => expect(screen.queryByText('Моя оценка')).toBeNull())
 })

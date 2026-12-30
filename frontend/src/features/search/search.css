@@ -75,3 +75,28 @@
 .detail h3 {
   margin-top: 12px;
 }
+
+.feedback {
+  margin-block: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+}
+.feedback .options {
+  gap: 8px;
+  margin-top: 8px;
+}
+.feedback button, .semantic .feedback button {
+  padding: 8px 10px;
+  border: 1px solid #aac2c8;
+  min-height: 44px;
+}
+.feedback button[aria-pressed=true] {
+  background: var(--teal);
+  color: white;
+  border-color: var(--teal);
+}
+.feedback button[aria-pressed=true]::before {
+  content: '✓';
+}

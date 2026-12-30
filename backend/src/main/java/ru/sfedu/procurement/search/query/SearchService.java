@@ -21,7 +21,16 @@ public class SearchService {
     }
 
     public Map<String,Object> search(JsonNode body) {
-        var q = repo.validate(body);
+        return search(repo.validate(body));
+    }
+
+    public Map<String,Object> search(JsonNode body,jakarta.servlet.http.HttpSession session,
+                                     ru.sfedu.procurement.search.feedback.FeedbackService feedback) {
+        var q=repo.validate(body);
+        return feedback.attach(session,q,search(q));
+    }
+
+    private Map<String,Object> search(SearchQuery q) {
         if (!encoder.enabled()) throw SearchFault.unavailable();
         // Запрос к модели не удерживает соединение с БД.
         float[] vector;

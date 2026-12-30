@@ -1,0 +1,35 @@
+import { test, expect } from '@playwright/test'
+
+test('Две вкладки, клавиатура и история решений', async ({ context, page, baseURL }) => {
+  expect(baseURL).toBe('http://127.0.0.1:18300')
+  await context.route('**/*', route =>
+    new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort())
+  const other = await context.newPage()
+  const interest = 'Схема теплоснабжения ' + crypto.randomUUID()
+  for (const tab of [page, other]) {
+    await tab.goto('/?okpdPrefix=71.12.1')
+    await tab.getByRole('button', { name: 'По смыслу' }).click()
+    await tab.getByRole('searchbox').fill(interest)
+    await tab.getByRole('button', { name: 'Найти', exact: true }).click()
+    await expect(tab.getByRole('button', { name: 'Подходит', exact: true })).toBeVisible()
+  }
+  const star = page.getByRole('button', { name: 'Приоритетная' })
+  await star.press('Space')
+  await expect(star).toHaveAttribute('aria-pressed', 'true')
+  await other.getByRole('button', { name: 'Не подходит' }).click()
+  await expect(other.getByRole('alert')).toContainText('изменено')
+  await other.getByText('Оставить сохранённое').click()
+  await star.click()
+  await expect(star).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: 'Подходит', exact: true })).toHaveAttribute('aria-pressed','true')
+  await page.getByRole('link', { name: 'Открыть позицию' }).click()
+  await expect(page.getByText('В избранное')).toBeVisible()
+  await page.getByRole('button', { name: 'Нужны сведения' }).click()
+  await expect(page.getByText('Решение сохранено')).toBeVisible()
+  await page.goBack()
+  await page.getByRole('button', { name: 'Мои оценки' }).click()
+  await page.getByLabel('Статус решения').selectOption('uncertain')
+  await expect(page.getByRole('button', { name: 'Нужны сведения' })).toHaveAttribute('aria-pressed','true')
+  await page.getByRole('button', { name: 'Сбросить оценку' }).click()
+  await expect(page.getByText('Решение сохранено')).toBeVisible()
+})

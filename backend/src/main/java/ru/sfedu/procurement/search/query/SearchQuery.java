@@ -22,6 +22,10 @@ public record SearchQuery(String mode, String query, String profile, SortedMap<S
 
     /** Проверяем форму JSON до обращения к модели, включая типы значений и неизвестные ключи. */
     public static SearchQuery parse(JsonNode body, ProfileRules profiles) {
+        return parse(body,profiles,true);
+    }
+
+    public static SearchQuery parse(JsonNode body, ProfileRules profiles, boolean ranked) {
         require(body.isObject(), "request");
         body.fieldNames().forEachRemaining(k -> require(ALLOWED.contains(k),"request"));
         String mode = body.path("mode").asText();
@@ -48,7 +52,7 @@ public record SearchQuery(String mode, String query, String profile, SortedMap<S
         int page = number.asInt(1);
         require(page>=1 && page<=1_000_000, "page");
         String snapshot = body.path("snapshot").asText("");
-        require(page==1 || snapshot.matches("[a-f0-9]{64}"), "snapshot");
+        require(!ranked || page==1 || snapshot.matches("[a-f0-9]{64}"), "snapshot");
         return new SearchQuery(mode,text,profile,Collections.unmodifiableSortedMap(filters),page,snapshot);
     }
 }

@@ -11,7 +11,7 @@ class UpgradeTest extends SchemaTest {
     /** При повторном старте проверяем контрольные суммы Flyway
      * и логический состав пользовательских данных, включая время прочтения. */
     @Test void reopeningKeepsDataAndMigrations() {
-        assertEquals("15",flyway.info().current().getVersion().getVersion());
+        assertEquals("16",flyway.info().current().getVersion().getVersion());
         var before = manifest();
         flyway.validate();
         assertEquals(0,flyway.migrate().migrationsExecuted);
@@ -22,7 +22,7 @@ class UpgradeTest extends SchemaTest {
         var result = new java.util.TreeMap<String,String>();
         for (String table : java.util.List.of("flyway_schema_history","plan_version","position",
                 "position_event","subscription","notification","notification_reason","favorite","quarantine_case","quarantine_review",
-                "search_release","search_work")) {
+                "search_release","search_work","relevance_interest","relevance","relevance_event","relevance_operation")) {
             // Фиксированный список таблиц, стабильный порядок независимо от физического хранения.
             result.put(table,jdbc.queryForObject("""
                 select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by to_jsonb(t)::text),''))
@@ -30,6 +30,25 @@ class UpgradeTest extends SchemaTest {
                 """.formatted(table),String.class));
         }
         return result;
+    }
+
+    @Test void relevanceUpgradePreservesSearchAndLimitsWriter() {
+        var admin=new JdbcTemplate(role(db.getUsername()));
+        admin.execute("create database relevance_upgrade owner eis_owner");
+        var ds=new DriverManagerDataSource(db.getJdbcUrl().replace("/"+db.getDatabaseName(),"/relevance_upgrade"),
+                "eis_owner",db.getPassword());
+        Flyway.configure().dataSource(ds).target("15").load().migrate();
+        var sql=new JdbcTemplate(ds);
+        sql.execute("insert into plan(number) values (repeat('9',18))");
+        var upgraded=Flyway.configure().dataSource(ds).target("16").load();
+        assertEquals(1,upgraded.migrate().migrationsExecuted);
+        upgraded.validate();
+        assertEquals(0,upgraded.migrate().migrationsExecuted);
+        assertEquals(1,sql.queryForObject("select count(*) from plan", Integer.class));
+        assertEquals(0,sql.queryForObject("select count(*) from relevance", Integer.class));
+        assertThrows(DataAccessException.class,()->app.execute("delete from relevance_event"));
+        assertThrows(DataAccessException.class,()->app.execute("update relevance_operation set response='{}'"));
+        assertThrows(DataAccessException.class,()->new JdbcTemplate(role("eis_writer")).execute("select * from relevance"));
     }
 
     @Test void existingVolumeIsClosedUntilReconciliation() {

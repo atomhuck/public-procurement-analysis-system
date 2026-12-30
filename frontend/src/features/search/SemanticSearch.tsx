@@ -5,6 +5,9 @@ import { fields, draftFrom } from '../../api/catalogFilters'
 import { Profiles } from '../../components/CatalogFilters'
 import { SearchStatus, type Coverage } from './SearchStatus'
 import { ScoreBreakdown, type Factor } from './ScoreBreakdown'
+import { FeedbackControls } from './FeedbackControls'
+import type { Feedback } from './useFeedback'
+import { ReviewQueue, type ReviewQuery } from './ReviewQueue'
 import './search.css'
 
 const example = 'Разработка и актуализация схем теплоснабжения муниципальных образований'
@@ -13,10 +16,11 @@ type Mode = 'semantic' | 'hybrid'
 type Request = { mode: Mode; query: string; profile?: string; filters: Filters; page: number; snapshot?: string }
 type Hit = {
   key: string; rank: number; score: number; position: Position & { fetched: string; detected?: string }
-  factors: Factor[]
+  factors: Factor[]; feedback: Feedback | null; contextToken: string | null
 }
 type Result = {
   page: number; items: Hit[]; hasNext: boolean; snapshot: string; effectiveMode: string
+  capabilities: { feedback: boolean }
   versions: { encoder: string; scoring: string; preferences: string }; fallbackReason: string | null
   summary: CatalogResult['summary']; coverage: Coverage; warnings: string[]
 }
@@ -25,6 +29,13 @@ type Draft = { text: string; filters: Filters }
 
 // Единственная закладка в памяти вкладки. Запрос и результаты не попадают в URL или localStorage.
 let last: { key: string; mode: Mode; draft: Draft; view?: View; selected?: string } | undefined
+export function PositionDecision({ id, source }: { id: string; source: string }) {
+  const hit = last?.key === source ? last.view?.result.items.find(h => h.position.id === id) : undefined
+  if (!hit?.contextToken || !hit.feedback) return null
+  return <FeedbackControls key={hit.contextToken} id={id} token={hit.contextToken} feedback={hit.feedback}
+    change={next => { hit.feedback = next }} />
+}
+
 export function returnToRules(key: string, params: URLSearchParams) {
   if (last?.key !== key) return
   const draft = last.draft.filters
@@ -52,6 +63,7 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
   const [view, show] = useState<View | undefined>(saved?.mode === mode ? saved.view : undefined)
   const [selected, select] = useState(saved?.selected)
   const [error, fail] = useState<{ message: string; retry?: Request; conflict?: boolean }>()
+  const [reviews, review] = useState<ReviewQuery>()
   const [busy, wait] = useState(false)
   const pending = useRef<AbortController | null>(null)
   useEffect(() => {
@@ -83,7 +95,7 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
       if (!job.signal.aborted) wait(false)
     }
   }
-  function submit() {
+  function submit(queue = false) {
     const query = draft.text.trim()
     if (!query) {
       cancel()
@@ -91,6 +103,11 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
       return
     }
     const filters = Object.fromEntries(Object.entries(draft.filters).filter(([k,v]) => hard.includes(k) && v.trim()))
+    review(queue ? { query, filters, profile: draft.filters.profile } : undefined)
+    if (queue) {
+      cancel()
+      return
+    }
     void run({ mode, query, profile: draft.filters.profile, filters, page: 1 })
   }
   const set = (key: string, value: string) => change({ ...draft, filters: { ...draft.filters, [key]: value } })
@@ -108,7 +125,8 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
         </div>
         <div className="options">
           <button type="button" onClick={() => change({ ...draft, text: example })}>Пример запроса</button>
-          <button type="button" onClick={() => { cancel(); change({ text: '', filters: {} }); show(undefined) }}>Очистить</button>
+          <button type="button" onClick={() => { cancel(); review(undefined); change({ text: '', filters: {} }); show(undefined) }}>Очистить</button>
+          <button type="button" onClick={() => submit(true)}>Мои оценки</button>
           {busy && <button type="button" onClick={cancel}>Отменить</button>}
         </div>
         {mode === 'hybrid' && <div className="profileChoice">
@@ -137,7 +155,9 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
           <button onClick={rules}>Перейти к правилам</button>
         </div>
       </div>}
-      {result && request && <>
+      {reviews && <ReviewQueue request={reviews}
+        close={() => review(undefined)} />}
+      {!reviews && result && request && <>
         <h2>{error ? 'Предыдущая выдача' : 'Результаты'} · «{request.query}»</h2>
         <div className="caption">{Object.entries(request.filters).map(([k,v]) => fields[k] + ' · ' + v).join('　')}</div>
         {result.warnings.map(w => <p className="notice" key={w}>{w}</p>)}
@@ -156,7 +176,7 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
         </section>
         {!result.items.length && <p>{result.coverage.eligible ? 'Ожидаем индексацию позиций.' : 'По этим условиям позиций нет.'}</p>}
         <div className="table">
-          {result.items.map(({ key, position: p, rank, score, factors }) =>
+          {result.items.map(({ key, position: p, rank, score, factors, contextToken, feedback }) =>
             <article key={key} className="hit">
               <div className="line"><span>№ {rank} · {p.customerName}</span><b className="score">{score} / 100</b></div>
               <button aria-expanded={key === selected} onClick={() => select(key)}>{p.title}</button>
@@ -165,6 +185,10 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
                 <h3>Почему в выдаче</h3>
                 <ScoreBreakdown title={p.title} factors={factors} />
                 <p className="caption">Версия E5 · {result.versions.encoder.slice(0,12)}</p>
+                {result.capabilities.feedback && feedback && contextToken &&
+                  <FeedbackControls key={contextToken} id={p.id} feedback={feedback} token={contextToken}
+                    change={next => show({ request, result: { ...result, items: result.items.map(item =>
+                      item.key === key ? { ...item, feedback: next } : item) } })} />}
                 <h3>Заказчик</h3>
                 <p>{p.customerName} · ИНН {p.inn || 'не указан'}</p>
                 <h3>План и позиция</h3>
@@ -180,7 +204,7 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
                 <h3>Источник</h3>
                 <p>Опубликовано · {date(p.published)}　 Загружено · {date(p.fetched)}</p>
                 <div className="options">
-                  <Link to={'/positions/' + p.id} state={{ from: '/' + url.search }}>Открыть позицию</Link>
+                  <Link to={'/positions/' + p.id} state={{ from: '/' + url.search, searchKey: url.key }}>Открыть позицию</Link>
                   {p.printUrl && <a href={p.printUrl} rel="noreferrer" target="_blank">Печатная форма ↗</a>}
                   <a href={p.cardUrl} rel="noreferrer" target="_blank">Карточка ЕИС ↗</a>
                 </div>

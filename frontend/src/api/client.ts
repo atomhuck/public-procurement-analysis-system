@@ -53,14 +53,14 @@ export async function api<T>(
   }
   const response = await fetch('/api/v1' + path, {
     method,
-    signal: method === 'GET' || (method === 'POST' && path === '/search') ? signal : undefined,
+    signal: method === 'GET' || (method === 'POST' && ['/search', '/search/reviews'].includes(path)) ? signal : undefined,
     headers: request,
     body: JSON.stringify(body),
   })
   if (response.status === 204) return undefined as T
   const value = await response.json()
   if (!response.ok)
-    throw Object.assign(new Error(value.message || 'Ошибка запроса'), { status: response.status })
+    throw Object.assign(new Error(value.message || 'Ошибка запроса'), { status: response.status, current: value.current, code: value.code })
   return value
 }
 
