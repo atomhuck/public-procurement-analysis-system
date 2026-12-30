@@ -55,17 +55,28 @@ public final class BenchmarkService {
         }
         result.put("withoutSemantic",denominator==0?null:
                 BigDecimal.valueOf(sum*100/denominator).setScale(6,RoundingMode.HALF_UP));
-        var columns=result.putArray("columns").add(s);
-        for(Double value:values) columns.add(value==null?0.:value);
-        for(Double value:values) columns.add(value==null?0:1);
+        var raw=new ArrayList<Object>();
         for(String name:List.of("amount","planYear","year")) {
             var value=source.path(name);
-            boolean unknown=value.isMissingNode()||value.isNull();
-            columns.add(unknown?BigDecimal.ZERO:new BigDecimal(value.asText())).add(unknown?1:0);
+            raw.add(value.isMissingNode()||value.isNull()?null:new BigDecimal(value.asText()));
+        }
+        result.set("columns",JSON.valueToTree(columns(s,values,raw,codes)));
+        return result;
+    }
+
+    /** Одна схема для автономного расчёта и входа службы прогноза. */
+    public static List<Object> columns(double s,List<Double> values,List<Object> raw,List<String> codes) {
+        var columns=new ArrayList<Object>(16);
+        columns.add(s);
+        for(Double value:values) columns.add(value==null?0.:value);
+        for(Double value:values) columns.add(value==null?0:1);
+        for(Object value:raw) {
+            columns.add(value==null?BigDecimal.ZERO:value);
+            columns.add(value==null?1:0);
         }
         var groups=new TreeSet<String>();
         for(String code:codes) if(code.matches("[0-9]{2}([.][0-9]+)*")) groups.add(code.substring(0,2));
         columns.add(groups.isEmpty()?"__MISSING__":groups.size()==1?groups.first():"__MULTIPLE__");
-        return result;
+        return columns;
     }
 }

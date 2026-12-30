@@ -2,6 +2,7 @@ package ru.sfedu.procurement.search.query;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
+import ru.sfedu.procurement.search.ranking.BoostRanking;
 import org.springframework.stereotype.Service;
 import ru.sfedu.procurement.search.index.EncoderClient;
 
@@ -10,7 +11,17 @@ public class SearchService {
     private final EncoderClient encoder;
     private final SemanticRepository repo;
 
+    private final BoostQuery boost;
+    private final BoostRanking ranking;
+
     public SearchService(EncoderClient encoder, SemanticRepository repo) {
+        this(encoder,repo,null,null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SearchService(EncoderClient encoder,SemanticRepository repo,BoostQuery boost,BoostRanking ranking) {
+        this.boost=boost;
+        this.ranking=ranking;
         this.encoder = encoder;
         this.repo = repo;
     }
@@ -32,6 +43,7 @@ public class SearchService {
 
     public Map<String,Object> compare(JsonNode body) {
         if (!body.isObject()) throw invalid();
+        long deadline=System.nanoTime()+2_000_000_000L;
         var request=(com.fasterxml.jackson.databind.node.ObjectNode)body.deepCopy();
         var baseline=request.remove("baseline");
         var query=repo.validate(request);
@@ -51,6 +63,11 @@ public class SearchService {
             try { vector=encoder.query(query.query()); }
             catch (IllegalStateException unavailable) { /* Оставляем доступным B0. */ }
         }
+        if (vector!=null && !query.profile().isEmpty()) {
+            var hybrid=new SearchQuery("hybrid",query.query(),query.profile(),query.filters(),1,"");
+            var result=boost(hybrid,vector,rules,deadline);
+            if (result!=null) return result;
+        }
         return repo.compare(query,rules,encoder.fingerprint(),vector);
     }
 
@@ -60,6 +77,7 @@ public class SearchService {
 
     private Map<String,Object> search(SearchQuery q) {
         if (!encoder.enabled()) throw SearchFault.unavailable();
+        long deadline=System.nanoTime()+2_000_000_000L;
         // Запрос к модели не удерживает соединение с БД.
         float[] vector;
         try {
@@ -67,6 +85,22 @@ public class SearchService {
         } catch (IllegalStateException unavailable) {
             throw SearchFault.unavailable();
         }
+        if (q.mode().equals("hybrid") && !q.profile().isEmpty()) {
+            var result=boost(q,vector,null,deadline);
+            if (result!=null) return result;
+        }
         return repo.find(q, encoder.fingerprint(), vector);
+    }
+
+    private Map<String,Object> boost(SearchQuery q,float[] vector,Map<String,String> baseline,long deadline) {
+        if (boost==null) return null;
+        var plan=boost.prepare(q,encoder.fingerprint(),vector,baseline);
+        if (plan==null) return null;
+        java.util.List<BoostRanking.Row> rows=null;
+        if (plan.bundle()!=null) {
+            try { rows=ranking.rank(plan.bundle(),plan.inputs(),deadline); }
+            catch (IllegalStateException unavailable) { /* Весь запрос возвращается к M3. */ }
+        }
+        return boost.finish(plan,rows);
     }
 }

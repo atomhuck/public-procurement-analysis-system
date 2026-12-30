@@ -115,7 +115,7 @@ public class SemanticRepository {
                 var query=new SearchQuery(mode,q.query(),q.profile(),q.filters(),1,"");
                 var actual=find(query,fingerprint,vector);
                 String method=actual.get("effectiveMode").toString();
-                if (method.equals("M4")) methods.put("M3",top(find(query,fingerprint,vector,true)));
+                if (method.equals("M4")) methods.put("M3",top(find(query,fingerprint,vector,true,true)));
                 methods.put(method,top(actual));
                 if (!method.equals(actual.get("configuredMethod"))) missing.add(actual.get("configuredMethod").toString());
             }
@@ -125,7 +125,7 @@ public class SemanticRepository {
         return Map.of("methods",methods,"unavailable",missing);
     }
 
-    private static List<Map<String,String>> top(Map<String,Object> result) {
+    static List<Map<String,String>> top(Map<String,Object> result) {
         var rows=JSON.valueToTree(result.get("items"));
         var items=new ArrayList<Map<String,String>>();
         for(var row:rows) {
@@ -136,10 +136,14 @@ public class SemanticRepository {
     }
 
     public Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector) {
-        return find(q,fingerprint,vector,false);
+        return find(q,fingerprint,vector,false,true);
     }
 
-    private Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector,boolean formula) {
+    public Map<String,Object> reserve(SearchQuery q,String fingerprint,float[] vector) {
+        return find(q,fingerprint,vector,false,false);
+    }
+
+    private Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector,boolean formula,boolean checkSnapshot) {
         var index=status(fingerprint,null);
         if (index.get("version")==null) throw SearchFault.unavailable();
         var version=index.get("version").toString();
@@ -200,7 +204,7 @@ public class SemanticRepository {
         String method = hybrid==null ? "semantic-1" : HybridRepository.VERSION;
         String signature = hybrid==null ? method : method+":"+ProfileRules.VERSION+":"+extractor.version()+":"+model;
         String hash=snapshot(q,version+":"+signature,(String)first.get("keys"));
-        if (q.page()>1 && !hash.equals(q.snapshot()))
+        if (checkSnapshot && q.page()>1 && !hash.equals(q.snapshot()))
             throw new SearchFault(409,"snapshot_changed","Состав или порядок изменился. Откройте первую страницу.");
         var ids=hits.stream().map(m->m.get("id")).filter(Objects::nonNull).toList();
         var positions=new HashMap<Object,Map<String,Object>>();
