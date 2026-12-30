@@ -8,10 +8,10 @@ import org.springframework.dao.DataAccessException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UpgradeTest extends SchemaTest {
-    /** Повторное открытие V14. При повторном старте проверяем контрольные суммы Flyway
+    /** При повторном старте проверяем контрольные суммы Flyway
      * и логический состав пользовательских данных, включая время прочтения. */
-    @Test void reopeningV14KeepsDataAndMigrations() {
-        assertEquals("14",flyway.info().current().getVersion().getVersion());
+    @Test void reopeningKeepsDataAndMigrations() {
+        assertEquals("15",flyway.info().current().getVersion().getVersion());
         var before = manifest();
         flyway.validate();
         assertEquals(0,flyway.migrate().migrationsExecuted);
@@ -21,7 +21,8 @@ class UpgradeTest extends SchemaTest {
     private java.util.Map<String,String> manifest() {
         var result = new java.util.TreeMap<String,String>();
         for (String table : java.util.List.of("flyway_schema_history","plan_version","position",
-                "position_event","subscription","notification","notification_reason","favorite","quarantine_case","quarantine_review")) {
+                "position_event","subscription","notification","notification_reason","favorite","quarantine_case","quarantine_review",
+                "search_release","search_work")) {
             // Фиксированный список таблиц, стабильный порядок независимо от физического хранения.
             result.put(table,jdbc.queryForObject("""
                 select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by to_jsonb(t)::text),''))

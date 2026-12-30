@@ -10,10 +10,28 @@ public class Application {
     public static void main(String[] args) {
         // Отдельный одноразовый процесс, без HTTP и фонового обработчика.
         if ("true".equals(System.getenv("MIGRATE"))) {
-            Flyway.configure().dataSource(System.getenv("DB_URL"), "eis_owner",
-                    System.getenv("OWNER_PASSWORD")).load().migrate();
+            migrate(System.getenv("DB_URL"), System.getenv("OWNER_PASSWORD"), "true".equals(System.getenv("MIGRATE_SEMANTIC")));
             return;
         }
         SpringApplication.run(Application.class, args);
+    }
+
+    /**
+     * Сначала обновляет ядро. Схему semantic и расширение устанавливает администратор.
+     * При ошибке второго этапа ядро доступно, исправленный этап можно повторить отдельно.
+     */
+    public static void migrate(String url, String password, boolean semantic) {
+        var core = Flyway.configure().dataSource(url, "eis_owner", password).load();
+        core.migrate();
+        if (semantic) {
+            var vectors = Flyway.configure()
+                    .dataSource(url, "eis_owner", password)
+                    .defaultSchema("semantic")
+                    .schemas("semantic")
+                    .createSchemas(false)
+                    .locations("classpath:db/semantic")
+                    .load();
+            vectors.migrate();
+        }
     }
 }

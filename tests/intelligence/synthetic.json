@@ -1,0 +1,44 @@
+{
+  "version": "synthetic-v1",
+  "origin": "synthetic",
+  "demo": {
+    "planRange": [
+      1,
+      50
+    ],
+    "perPlan": 20,
+    "ids": "decimal, left pad to 18 digits",
+    "rest": "Поставка канцелярских товаров для учреждения № {i}",
+    "range": [
+      7,
+      1000
+    ]
+  },
+  "experiment": {
+    "train": [
+      101,
+      160
+    ],
+    "validation": [
+      161,
+      180
+    ],
+    "test": [
+      181,
+      200
+    ],
+    "fold": "(planNumber - 101) % 5",
+    "perPlan": 10,
+    "groups": "one plan and all its revisions, all profiles, no linked duplicates across groups",
+    "primary": "nDCG@10",
+    "guard": "Recall@50",
+    "labels": "synthetic only. No expert answers available."
+  },
+  "queries": {
+    "design": "Проектирование и изыскания для реконструкции сетей водоснабжения",
+    "schemes": "Разработка и актуализация схем теплоснабжения муниципальных образований",
+    "geo": "Геодезические работы и топографическая съёмка",
+    "gis": "Создание и сопровождение муниципальных геоинформационных систем",
+    "eco": "Оценка воздействия на окружающую среду и подготовка экологической документации"
+  }
+}
