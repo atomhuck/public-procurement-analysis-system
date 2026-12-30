@@ -1,3 +1,4 @@
+import { SemanticSearch, previousSearch, returnToRules } from '../features/search/SemanticSearch'
 import { Drawer, useCompact } from '../components/Drawer'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
@@ -12,12 +13,25 @@ import { CatalogResults } from '../components/CatalogResults'
 /** Метка меняет только одно применённое условие. При возврате читаем адрес заново. */
 export default function Catalog() {
   const url = useLocation()
+  const [mode, choose] = useState(() => previousSearch(url.key))
+  const semantic = mode === url.key
+  const rules = () => {
+    choose('')
+    const shared = returnToRules(url.key, params)
+    if (shared) set(shared)
+  }
+  const modes = (
+    <div role="group" aria-label="Режим поиска" className="searchModes">
+      <button aria-pressed={!semantic} onClick={rules}>По правилам</button>
+      <button title="Поиск по названию без обязательных слов. Сохраняются годы, суммы, ОКПД2, исключения и ID заказчика." aria-pressed={semantic} onClick={() => choose(url.key)}>По смыслу</button>
+    </div>
+  )
   const [params, set] = useSearchParams()
   const [draft, change] = useState(() => draftFrom(params))
   const preserve = useRef(false)
   const [open, toggle] = useState(false)
   const [invalid, warn] = useState('')
-  const { data, error } = useAutoRead<CatalogResult>('/catalog' + url.search, () => previewAutoRefresh, 30000)
+  const { data, error } = useAutoRead<CatalogResult>(semantic ? '' : '/catalog' + url.search, () => previewAutoRefresh, 30000)
   useEffect(() => {
     if (!preserve.current) change(draftFrom(params))
     preserve.current = false
@@ -48,6 +62,7 @@ export default function Catalog() {
   }
   const compact = useCompact(1279)
   useEffect(() => toggle(false), [compact])
+  if (semantic) return <>{modes}<SemanticSearch rules={rules} /></>
   const filters = (
     <form id="filters" className="visible" onSubmit={apply}>
       <CatalogFilters draft={draft} set={(key, value) => change({ ...draft, [key]: value })} reset={reset} />
@@ -61,6 +76,7 @@ export default function Catalog() {
   const active = Object.entries(draftFrom(params))
   return (
     <>
+      {modes}
       <form id="lookup" onSubmit={apply}>
         <Icon name="search" />
         <input

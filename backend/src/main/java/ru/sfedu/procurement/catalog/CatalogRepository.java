@@ -16,11 +16,6 @@ public class CatalogRepository {
     private static final Map<String,String> SORT = Map.of(
             "amountAsc","amount asc","amountDesc","amount desc",
             "dateAsc","published asc","dateDesc","published desc");
-    private static final String BASE = """
-            from position p join plan a on a.number=p.plan_number and a.current_version=p.version
-            join plan_version v on v.plan_number=p.plan_number and v.version=p.version
-            where not a.stale and p.kind='ordinary' and p.cancelled is not true
-            """;
 
     public CatalogRepository(JdbcTemplate jdbc, ProfileRules profiles) {
         this.db = new NamedParameterJdbcTemplate(jdbc);
@@ -42,13 +37,18 @@ public class CatalogRepository {
     @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
     public Result search(Map<String,String> params) {
         Map<String,Object> bind = new HashMap<>();
-        var filter = new StringBuilder(BASE);
+        var filter = new StringBuilder(Eligibility.FROM);
         String sort = SORT.get(params.getOrDefault("sort","dateDesc"));
         if (sort == null) throw new IllegalArgumentException("Неизвестный порядок сортировки");
         String pageText = params.getOrDefault("page","1");
         if (!pageText.matches("[1-9][0-9]{0,6}")) throw new IllegalArgumentException("Проверьте страницу");
         bind.put("offset", (Integer.parseInt(pageText)-1)*25);
         var criteria=SelectionCriteria.build(params,profiles);
+        // Общий план недооценивает частые префиксы ОКПД2 при широком диапазоне сумм.
+        // Параметры известны планировщику для страницы и итогов только в этой транзакции.
+        if (criteria.bind().containsKey("code")) {
+            db.getJdbcTemplate().execute("set local plan_cache_mode = force_custom_plan");
+        }
         filter.append(criteria.sql());
         bind.putAll(criteria.bind());
         var reasons=criteria.reasons();

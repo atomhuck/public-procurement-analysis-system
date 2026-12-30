@@ -1,0 +1,185 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { api, money, date, type Position, type Filters, type CatalogResult } from '../../api/client'
+import { fields, draftFrom } from '../../api/catalogFilters'
+import { Profiles } from '../../components/CatalogFilters'
+import { SearchStatus, type Coverage } from './SearchStatus'
+import './search.css'
+
+const example = 'Разработка и актуализация схем теплоснабжения муниципальных образований'
+const hard = ['planYear', 'year', 'minAmount', 'maxAmount', 'customerId', 'okpdPrefix', 'exclude']
+type Request = { mode: 'semantic'; query: string; profile?: string; filters: Filters; page: number; snapshot?: string }
+type Hit = {
+  key: string; rank: number; score: number; position: Position & { fetched: string; detected?: string }
+  factors: { code: string; explanation: string; contribution: number }[]
+}
+type Result = {
+  page: number; items: Hit[]; hasNext: boolean; snapshot: string; effectiveMode: string
+  versions: { encoder: string }
+  summary: CatalogResult['summary']; coverage: Coverage; warnings: string[]
+}
+type View = { request: Request; result: Result }
+type Draft = { text: string; filters: Filters }
+
+// Единственная закладка в памяти вкладки. Запрос и результаты не попадают в URL или localStorage.
+let last: { key: string; draft: Draft; view?: View; selected?: string } | undefined
+export function returnToRules(key: string, params: URLSearchParams) {
+  if (last?.key !== key) return
+  const draft = last.draft.filters
+  const next = new URLSearchParams(params)
+  for (const k of hard) {
+    if (draft[k]) next.set(k, draft[k])
+    else next.delete(k)
+  }
+  if (next.toString() !== params.toString()) {
+    next.delete('page')
+    return next
+  }
+}
+
+export function previousSearch(key: string) {
+  return last?.key === key ? key : ''
+}
+
+export function SemanticSearch({ rules }: { rules: () => void }) {
+  const url = useLocation()
+  const saved = last?.key === url.key ? last : undefined
+  const [draft, change] = useState<Draft>(() => saved?.draft ?? {
+    text: '', filters: draftFrom(new URLSearchParams(url.search)),
+  })
+  const [view, show] = useState<View | undefined>(saved?.view)
+  const [selected, select] = useState(saved?.selected)
+  const [error, fail] = useState<{ message: string; retry?: Request; conflict?: boolean }>()
+  const [busy, wait] = useState(false)
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => {
+    last = { key: url.key, draft, view, selected }
+  }, [url.key, draft, view, selected])
+  useEffect(() => () => pending.current?.abort(), [])
+
+  function cancel() {
+    pending.current?.abort()
+    wait(false)
+    fail(undefined)
+  }
+  async function run(request: Request) {
+    cancel()
+    const job = new AbortController()
+    pending.current = job
+    wait(true)
+    try {
+      const result = await api<Result>('/search', 'POST', request, {}, job.signal)
+      if (job.signal.aborted) return
+      show({ request, result })
+      select(result.items[0]?.key)
+    } catch (e) {
+      if (!job.signal.aborted) {
+        const problem = e as Error & { status?: number }
+        fail({ message: problem.message, retry: request, conflict: problem.status === 409 })
+      }
+    } finally {
+      if (!job.signal.aborted) wait(false)
+    }
+  }
+  function submit() {
+    const query = draft.text.trim()
+    if (!query) {
+      cancel()
+      fail({ message: 'Введите запрос или выберите пример.' })
+      return
+    }
+    const filters = Object.fromEntries(Object.entries(draft.filters).filter(([k,v]) => hard.includes(k) && v.trim()))
+    void run({ mode: 'semantic', query, profile: draft.filters.profile, filters, page: 1 })
+  }
+  const set = (key: string, value: string) => change({ ...draft, filters: { ...draft.filters, [key]: value } })
+  const retry = error?.retry
+  const { result, request } = view ?? {}
+  return (
+    <section className="semantic">
+      <h1>Поиск по смыслу</h1>
+      <p>Опишите нужную работу своими словами. Модель сравнит запрос с названиями закупок.</p>
+      <form onSubmit={e => { e.preventDefault(); submit() }}>
+        <div id="lookup">
+          <input type="search" aria-label="Запрос по смыслу" placeholder="Например, обновление схем отопления"
+            maxLength={500} value={draft.text} onChange={e => change({ ...draft, text: e.target.value })} />
+          <button className="primary">Найти</button>
+        </div>
+        <div className="options">
+          <button type="button" onClick={() => change({ ...draft, text: example })}>Пример запроса</button>
+          <button type="button" onClick={() => { cancel(); change({ text: '', filters: {} }); show(undefined) }}>Очистить</button>
+          {busy && <button type="button" onClick={cancel}>Отменить</button>}
+        </div>
+        <details>
+          <summary>Условия отбора · {hard.filter(k => draft.filters[k]).length}</summary>
+          <div className="conditions">
+            <Profiles value={draft.filters.profile || ''} change={v => set('profile', v)} />
+            {hard.map(k => <label key={k}>{fields[k]}
+              <input value={draft.filters[k] || ''} maxLength={160} onChange={e => set(k, e.target.value)} />
+            </label>)}
+          </div>
+          <p>Направление сохраняется для сравнения. Обязательные слова и сортировка действуют только в поиске по правилам.</p>
+        </details>
+      </form>
+      <SearchStatus />
+      {busy && <p role="status">Ищем похожие названия…</p>}
+      {error && <div className="notice" role="alert">
+        <p>{error.message}</p>
+        <div className="options">
+          {retry && (error.conflict ?
+            <button onClick={() => run({ ...retry, page: 1, snapshot: undefined })}>Обновить с первой страницы</button> :
+            <button onClick={() => run(retry)}>Повторить поиск</button>)}
+          <button onClick={rules}>Перейти к правилам</button>
+        </div>
+      </div>}
+      {result && request && <>
+        <h2>{error ? 'Предыдущая выдача' : 'Результаты'} · «{request.query}»</h2>
+        <div className="caption">{Object.entries(request.filters).map(([k,v]) => fields[k] + ' · ' + v).join('　')}</div>
+        {result.warnings.map(w => <p className="notice" key={w}>{w}</p>)}
+        <section className="panel" aria-label="Сводка по отбору">
+          <strong>Доступно {result.coverage.indexed} из {result.coverage.eligible} · Заказчиков {result.summary.customers}</strong>
+          <div>Финансирование · {result.summary.positions === result.summary.missing ? 'Не указано' : money(result.summary.total)}
+            {' · '}Без суммы {result.summary.missing}</div>
+          <div className="caption">{result.effectiveMode} · Баллы показывают сходство названий. Чем больше балл, тем ближе смысл.</div>
+        </section>
+        {!result.items.length && <p>{result.coverage.eligible ? 'Ожидаем индексацию позиций.' : 'По этим условиям позиций нет.'}</p>}
+        <div className="table">
+          {result.items.map(({ key, position: p, rank, score, factors }) =>
+            <article key={key} className="hit">
+              <div className="line"><span>№ {rank} · {p.customerName}</span><b className="score">{score} / 100</b></div>
+              <button aria-expanded={key === selected} onClick={() => select(key)}>{p.title}</button>
+              <div>Год плана · {p.planYear}　 Год позиции · {p.plannedYear ?? 'Не указан'}　 {money(p.amount)}</div>
+              {key === selected && <div className="detail">
+                <h3>Почему в выдаче</h3>
+                {factors.map(f => <p key={f.code}><span>{f.explanation}</span> · {f.contribution}</p>)}
+                <p className="caption">Версия E5 · {result.versions.encoder.slice(0,12)}</p>
+                <h3>Заказчик</h3>
+                <p>{p.customerName} · ИНН {p.inn || 'не указан'}</p>
+                <h3>План и позиция</h3>
+                <p>План {p.planNumber} · Ред. {p.version} · Позиция {p.number}</p>
+                <p>ИКЗ {p.ikz}</p>
+                <p>ОКПД2 · {typeof p.codes === 'string' ? p.codes : Object.keys(p.codes || {}).join(', ') || 'Не указан'}</p>
+                <h3>Платежи</h3>
+                {Object.entries(p.payments || {}).map(([period, amount]) =>
+                  <p key={period}>{period === 'later' ? 'Следующие годы' : period} · {money(amount)}</p>)}
+                {!Object.keys(p.payments || {}).length && <p>Периоды не указаны</p>}
+                <h3>История</h3>
+                <p>Обнаружено · {date(p.detected)} · История редакций доступна в позиции</p>
+                <h3>Источник</h3>
+                <p>Опубликовано · {date(p.published)}　 Загружено · {date(p.fetched)}</p>
+                <div className="options">
+                  <Link to={'/positions/' + p.id} state={{ from: '/' + url.search }}>Открыть позицию</Link>
+                  {p.printUrl && <a href={p.printUrl} rel="noreferrer" target="_blank">Печатная форма ↗</a>}
+                  <a href={p.cardUrl} rel="noreferrer" target="_blank">Карточка ЕИС ↗</a>
+                </div>
+              </div>}
+            </article>)}
+        </div>
+        <nav className="pager" aria-label="Страницы поиска">
+          {result.page > 1 && <button onClick={() => run({ ...request, page: result.page-1, snapshot: result.snapshot })}>Назад</button>}
+          Страница {result.page}
+          {result.hasNext && <button onClick={() => run({ ...request, page: result.page+1, snapshot: result.snapshot })}>Далее</button>}
+        </nav>
+      </>}
+    </section>
+  )
+}

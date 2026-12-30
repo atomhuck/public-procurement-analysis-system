@@ -1,6 +1,10 @@
 package ru.sfedu.procurement;
 
 import org.junit.jupiter.api.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import ru.sfedu.procurement.catalog.*;
 import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,6 +33,32 @@ class CatalogTest extends SchemaTest {
         assertTrue(catalog.search(Map.of("q","%")).rows().isEmpty());
         assertThrows(IllegalArgumentException.class, () -> catalog.search(Map.of("minAmount","3","maxAmount","2")));
         assertThrows(IllegalArgumentException.class, () -> catalog.search(Map.of("sort","abc")));
+    }
+
+    /** Для частого префикса нужен план по значениям параметров. Настройка не остаётся в пуле. */
+    @Test void prefixPlanIsLocalToCatalogTransaction() throws Exception {
+        try (var connection = role("procurement_app").getConnection()) {
+            var source = new SingleConnectionDataSource(connection, true);
+            var sql = new JdbcTemplate(source);
+            var repository = new CatalogRepository(sql, new ProfileRules());
+            var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+            tx.setIsolationLevel(TransactionTemplate.ISOLATION_REPEATABLE_READ);
+            tx.setReadOnly(true);
+            String show = "show plan_cache_mode";
+            String initial = sql.queryForObject(show, String.class);
+            tx.executeWithoutResult(ignored -> {
+                sql.execute("set local plan_cache_mode = force_generic_plan");
+                repository.search(Map.of("minAmount", "500", "maxAmount", "500"));
+                assertEquals("force_generic_plan", sql.queryForObject(show, String.class));
+
+                var result = repository.search(Map.of("okpdPrefix", "71", "minAmount", "500", "maxAmount", "500"));
+                assertEquals(1, result.rows().size());
+                assertEquals(1L, result.summary().get("positions"));
+                assertEquals(new java.math.BigDecimal("500.00"), result.summary().get("total"));
+                assertEquals("force_custom_plan", sql.queryForObject(show, String.class));
+            });
+            assertEquals(initial, sql.queryForObject(show, String.class));
+        }
     }
 
     /** При равной цене страницы разделяет id. Две классификации не удваивают сумму. */

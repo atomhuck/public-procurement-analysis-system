@@ -1,0 +1,52 @@
+.searchModes {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.searchModes button[aria-pressed=true] {
+  background: #123754;
+  color: white;
+}
+.semantic .conditions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px,100%), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.semantic summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: var(--teal);
+}
+.semantic .hit {
+  border-top: 1px solid var(--line);
+  padding: 14px 18px;
+}
+.semantic .hit button {
+  text-align: left;
+  border: 0;
+  padding: 6px 0;
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+.semantic .detail {
+  padding: 14px;
+  margin-top: 8px;
+  background: #f3f6fa;
+  border-left: 3px solid var(--teal);
+}
+.semantic .detail p {
+  margin: 6px 0;
+}
+.semantic .notice {
+  background: #fff6dd;
+  padding: 12px;
+}
+.semantic .score {
+  font-variant-numeric: tabular-nums;
+  color: #07584f;
+}
+.semantic .table {
+  overflow: hidden;
+}

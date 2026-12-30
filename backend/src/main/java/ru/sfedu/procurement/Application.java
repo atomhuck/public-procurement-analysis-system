@@ -13,6 +13,10 @@ public class Application {
             migrate(System.getenv("DB_URL"), System.getenv("OWNER_PASSWORD"), "true".equals(System.getenv("MIGRATE_SEMANTIC")));
             return;
         }
+        if ("rebuild".equals(System.getenv("INDEX_COMMAND"))) {
+            ru.sfedu.procurement.search.index.IndexCommand.rebuild(System.getenv());
+            return;
+        }
         SpringApplication.run(Application.class, args);
     }
 

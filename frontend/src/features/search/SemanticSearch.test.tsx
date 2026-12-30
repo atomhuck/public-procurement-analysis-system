@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom'
+import Catalog from '../../pages/Catalog'
+
+const example = 'Разработка и актуализация схем теплоснабжения муниципальных образований'
+const title = 'Корректировка существующей схемы теплоснабжения'
+const position = {
+  id: '18', title, customerId: '4', customerName: 'Учебный заказчик', planYear: 2026,
+  planNumber: '000000000000000001', plannedYear: 2027, amount: '1001.05', version: 1, currentVersion: 1,
+  number: '0001', ikz: '1'.padStart(36, '0'), published: '2026-01-03', fetched: '2026-12-01T10:00:00Z',
+  codes: { '71.12.1': 'Исходный код' }, payments: { 2027: '1001.05' }, cardUrl: 'about:blank#demo',
+}
+const status = {
+  state: 'partial', eligible: 100, indexed: 80, pending: 19, failed: 1,
+  years: [{ planYear: 2026, state: 'building' }], copyUpdatedAt: null, version: 'v1',
+}
+const summary = { positions: 80, customers: 1, total: '1001.05', missing: 1 }
+const result = {
+  requestedMode: 'semantic', configuredMethod: 'M2', effectiveMode: 'M2', fallbackReason: null,
+  versions: { encoder: 'e5-local' }, capabilities: { feedback: false }, page: 1, pageSize: 25,
+  hasNext: true, snapshot: 's1', summary, warnings: ['Идёт индексация'],
+  coverage: { ...status, index: status },
+  items: [{
+    key: '44:61:1:1:1', rank: 1, score: 84, position,
+    factors: [{ code: 'S', applicable: true, explanation: 'Смысловая близость по модели E5',
+                contribution: 84, fragments: [], version: 'e5' }],
+    feedback: null, contextToken: null,
+  }],
+}
+
+const post = vi.fn<(options: RequestInit) => Promise<Response>>()
+const health = vi.fn<() => Promise<Response>>()
+const catalog = vi.fn()
+beforeEach(() => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  health.mockResolvedValueOnce(Response.json(status)).mockImplementation(async () => Response.json(status))
+  post.mockImplementation(async () => Response.json(result))
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
+    if (url === '/api/v1/csrf') return Response.json({ token: 'local' })
+    if (url === '/api/v1/profiles') return Response.json([{ id: 'schemes', name: 'Схемы и программы' }])
+    if (url === '/api/v1/search/status') return health()
+    if (url === '/api/v1/search') return post(options)
+    if (url.startsWith('/api/v1/catalog')) {
+      catalog(url)
+      return Response.json({ items: [], summary, years: [], coverage: { plans: 10 }, page: 1 })
+    }
+    throw new Error('Вне каталога')
+  }))
+})
+afterEach(() => {
+  cleanup()
+  sessionStorage.clear()
+  vi.unstubAllGlobals()
+  vi.resetAllMocks()
+})
+
+function Back() {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(-1)}>Вернуться в поиск</button>
+}
+function show(params = '') {
+  return render(
+    <MemoryRouter initialEntries={[{ pathname: '/', search: params, key: crypto.randomUUID() }]}>
+      <Routes>
+        <Route path="/" element={<Catalog />} />
+        <Route path="/positions/:id" element={<Back />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+const button = (name: string) => screen.getByRole('button', { name })
+const click = (name: string) => fireEvent.click(button(name))
+const input = () => screen.getByRole('searchbox', { name: 'Запрос по смыслу' }) as HTMLInputElement
+const setText = (value: string) => fireEvent.change(input(), { target: { value } })
+const search = (value = 'теплосети') => { setText(value); click('Найти') }
+const body = (n = 0) => JSON.parse(post.mock.calls[n][0].body as string)
+
+test('B0 без вызова модели, явное действие, общие фильтры, охват и возврат', async () => {
+  show('?q=тепл&planYear=2026&year=2027&profile=schemes&sort=amountAsc')
+  expect(button('По правилам').getAttribute('aria-pressed')).toBe('true')
+  expect(health).not.toHaveBeenCalled()
+  click('По смыслу')
+  await screen.findByText(/80 из 100/)
+  expect(screen.getByText(/2026.*сбор|сбор.*2026/i)).toBeTruthy()
+  expect(screen.getByText(/обновлени.*неизвестно/i)).toBeTruthy()
+  search('   ')
+  expect(screen.getByRole('alert').textContent).toContain('Введите')
+  click('Пример запроса')
+  expect(input().value).toBe(example)
+  expect(post).not.toHaveBeenCalled()
+  click('Найти')
+  await screen.findByText('Почему в выдаче')
+  expect(body()).toEqual({ mode: 'semantic', query: example, profile: 'schemes',
+    filters: { year: '2027', planYear: '2026' }, page: 1 })
+  expect(post.mock.calls[0][0].headers).toMatchObject({ 'X-CSRF-Token': 'local' })
+  expect(screen.getByText('Смысловая близость по модели E5')).toBeTruthy()
+  expect(screen.getByText('Идёт индексация')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Подходит' })).toBeNull()
+  click('По правилам')
+  expect((screen.getByLabelText('Предмет закупки') as HTMLInputElement).value).toBe('тепл')
+  expect(screen.getByRole('link', { name: 'Создать подписку' }).getAttribute('href')).not.toContain('query=')
+  click('По смыслу')
+  expect(input().value).toBe(example)
+  click('Очистить')
+  expect(input().value).toBe('')
+})
+
+test('503 с явным выходом, 409 открывает первую страницу, старый запрос не меняется вместе с вводом', async () => {
+  post.mockResolvedValueOnce(Response.json({ message: 'E5 недоступна' }, { status: 503 }))
+  show()
+  click('По смыслу')
+  search()
+  expect((await screen.findByRole('alert')).textContent).toContain('E5 недоступна')
+  setText('правка ещё не отправлена')
+  click('Повторить поиск')
+  await screen.findByText('Почему в выдаче')
+  post.mockResolvedValueOnce(Response.json({ message: 'Снимок изменился' }, { status: 409 }))
+  click('Далее')
+  await screen.findByRole('alert')
+  expect(body(2)).toMatchObject({ query: 'теплосети', page: 2, snapshot: 's1' })
+  click('Обновить с первой страницы')
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(4))
+  expect(body(3)).toEqual(body())
+  expect(input().value).toBe('правка ещё не отправлена')
+})
+
+test('отмена прерывает чтение POST, запоздалый ответ не возвращает список', async () => {
+  let finish!: (response: Response) => void
+  post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  show()
+  click('По смыслу')
+  search()
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  click('Отменить')
+  expect(post.mock.calls[0][0].signal?.aborted).toBe(true)
+  finish(Response.json(result))
+  await screen.findByText(/80 из 100/)
+  expect(screen.queryByText('Почему в выдаче')).toBeNull()
+})
+
+test('пустой отбор отличается от ожидания индекса, условия и страница видны после возврата', async () => {
+  const empty = { ...result, items: [], hasNext: false, summary: { ...summary, positions: 0, missing: 0 } }
+  post.mockResolvedValueOnce(Response.json({ ...empty, coverage: { ...status, indexed: 0 } }))
+    .mockResolvedValueOnce(Response.json({ ...empty, coverage: { ...status, eligible: 0, indexed: 0 } }))
+  show()
+  click('По смыслу')
+  fireEvent.change(screen.getByLabelText('Год плана'), { target: { value: '2026' } })
+  await screen.findByText('Схемы и программы')
+  fireEvent.change(screen.getByLabelText('Направление'), { target: { value: 'schemes' } })
+  search()
+  await screen.findByText('Ожидаем индексацию позиций.')
+  expect(body().filters).toEqual({ planYear: '2026' })
+  click('Найти')
+  await screen.findByText('По этим условиям позиций нет.')
+  click('Найти')
+  await screen.findByText('Почему в выдаче')
+  post.mockResolvedValueOnce(Response.json({ ...result, page: 2, hasNext: false, items: [{
+    ...result.items[0], position: { ...position, plannedYear: null, codes: '71' },
+  }] }))
+  click('Далее')
+  await screen.findByText('ОКПД2 · 71')
+  click(title)
+  fireEvent.click(screen.getByText('Открыть позицию'))
+  click('Вернуться в поиск')
+  await screen.findByText('Почему в выдаче')
+  expect(input().value).toBe('теплосети')
+  click('Назад')
+  await screen.findByText('Далее')
+  expect(body(4).page).toBe(1)
+  click('По правилам')
+  expect((screen.getByLabelText('Год плана') as HTMLInputElement).value).toBe('2026')
+})
+
+test('можно повторить проверку охвата после сбоя', async () => {
+  health.mockReset().mockRejectedValueOnce(new Error('Связь потеряна')).mockResolvedValueOnce(Response.json({
+    ...status, years: [{ planYear: 2026, state: 'ready' }], copyUpdatedAt: position.fetched,
+  }))
+  show()
+  click('По смыслу')
+  await screen.findByText('Проверить ещё раз')
+  click('Проверить ещё раз')
+  await screen.findByText(/сбор завершён/)
+})
+
+test('сигнал отмены выдачи не применяется к изменяющему POST', async () => {
+  const { api } = await import('../../api/client')
+  const call = vi.fn(async (_url: string, _options: RequestInit) => Response.json({ token: 'test' }))
+  vi.stubGlobal('fetch', call)
+  await api('/subscriptions', 'POST', {}, {}, AbortSignal.abort())
+  expect(call.mock.calls[1][1].signal).toBeUndefined()
+})

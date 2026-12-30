@@ -1,0 +1,188 @@
+package ru.sfedu.procurement.search.query;
+
+import java.math.*;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.*;
+import ru.sfedu.procurement.catalog.*;
+import ru.sfedu.procurement.web.Rows;
+import static ru.sfedu.procurement.plans.PlanSnapshot.JSON;
+
+/** Точный косинус по каждому пригодному вектору. Подсчёт, порядок и карточки видят один снимок БД. */
+@Repository
+@Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+public class SemanticRepository {
+    private final JdbcTemplate db;
+    private final NamedParameterJdbcTemplate named;
+    private final ProfileRules profiles;
+
+    public SemanticRepository(JdbcTemplate db, ProfileRules profiles) {
+        this.db=db;
+        this.named=new NamedParameterJdbcTemplate(db);
+        this.profiles=profiles;
+    }
+
+    public SearchQuery validate(com.fasterxml.jackson.databind.JsonNode body) {
+        return SearchQuery.parse(body,profiles);
+    }
+
+    /** Пока нет схемы или активного релиза, не обращаемся к типу vector. */
+    public Map<String,Object> status(String fingerprint, String failure) {
+        var result = new LinkedHashMap<String,Object>();
+        result.put("state",failure);
+        result.put("version",null);
+        result.put("copyUpdatedAt",null);
+        result.put("oldestPendingAt",null);
+        result.put("lastSuccessAt",null);
+        result.put("localSequence",db.queryForObject("select sequence from processing_guard",Long.class).toString());
+        result.put("years",Rows.list(db.queryForList("select plan_year,state from monitor_scope order by plan_year")));
+        if (failure==null && !db.queryForObject("""
+            select exists(select from pg_class c join pg_namespace n on n.oid=c.relnamespace
+              where n.nspname='semantic' and c.relname='embedding' and has_table_privilege(c.oid,'select'))
+            """,Boolean.class)) result.put("state","unavailable");
+        UUID release = db.queryForObject("""
+            select (select id from search_release where fingerprint=? and state='active')
+            """,UUID.class,fingerprint);
+        boolean building = false;
+        if (release == null && result.get("state")==null) {
+            release = db.queryForObject("""
+                select (select id from search_release where fingerprint=? and state in ('building','ready'))
+                """, UUID.class, fingerprint);
+            building = release != null;
+        }
+        if (release==null || result.get("state")!=null) {
+            result.putIfAbsent("state","disabled");
+            result.put("eligible",db.queryForObject("select count(*)"+Eligibility.FROM,Long.class));
+            result.put("indexed",0);
+            result.put("failed",0);
+            result.put("pending",result.get("eligible"));
+            return result;
+        }
+        if (!building) result.put("version",release.toString());
+        var counts=Rows.one(db.queryForMap("""
+            select count(*) eligible,count(e.position_id) indexed,
+                count(*) filter(where w.state='failed') failed,
+                min(w.updated_at) filter(where e.position_id is null and w.state<>'failed') oldest_pending_at,
+                max(w.updated_at) filter(where e.position_id is not null) last_success_at
+            from (select p.id
+            """+Eligibility.FROM+"""
+            ) a left join search_work w on w.position_id=a.id and w.release_id=?
+            left join semantic.embedding e on e.position_id=w.position_id and e.release_id=w.release_id and w.state='done'
+            """,release));
+        result.putAll(counts);
+        long missing = (long)counts.get("eligible")-(long)counts.get("indexed");
+        result.put("pending",missing-(long)counts.get("failed"));
+        result.put("state",building?"building":missing==0?"ready":"partial");
+        return result;
+    }
+
+    /** Стабильный идентификатор порядка, чувствительный к условиям, но не к номеру страницы. */
+    private static String snapshot(SearchQuery q,String version,String keys) {
+        try {
+            var bytes=JSON.writeValueAsBytes(List.of(q.mode(),q.query(),q.profile(),q.filters(),version,keys));
+            return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector) {
+        var index=status(fingerprint,null);
+        if (index.get("version")==null) throw SearchFault.unavailable();
+        var version=index.get("version").toString();
+        var criteria=SelectionCriteria.build(q.filters(),profiles);
+        var bind=criteria.bind();
+        bind.put("release",UUID.fromString(version));
+        bind.put("vector",Arrays.toString(vector));
+        bind.put("offset",Rows.offset(q.page()));
+        if (bind.containsKey("code")) db.execute("set local plan_cache_mode = force_custom_plan");
+        // Сводка и отпечаток связаны с той же полной сортировкой. Размножение строк
+        // через коды и платежи исключено. Все дополнительные поля читаем только для страницы.
+        String sql="""
+            with allowed as materialized (
+                select p.id,p.plan_number,p.version,p.ikz,v.customer_id,p.amount,
+            """+Eligibility.KEY+" as key "+Eligibility.FROM+criteria.sql()+"""
+            ), available as materialized (
+                select a.*,w.state,
+                    round((100*greatest(0,least(1,1-(e.embedding <=> cast(:vector as vector))/2)))::numeric,6) score
+                from allowed a join search_work w on w.release_id=:release and w.position_id=a.id and w.state='done'
+                join semantic.embedding e using(release_id,position_id)
+            ), ranked as materialized (
+                select id,key,score,customer_id,amount,
+                    row_number() over(order by score desc,plan_number collate "C",version,ikz collate "C") as rank
+                from available
+            ), totals as (
+                select count(*) positions, count(distinct customer_id) customers, count(*)-count(amount) missing,
+                    coalesce(sum(amount),0.00) total, (select count(*) from allowed) eligible,
+                    (select count(*) from allowed a join search_work w on w.release_id=:release
+                       and w.position_id=a.id and w.state='failed') failed,
+                    encode(sha256(convert_to(coalesce(string_agg(key,',' order by rank),''),'UTF8')),'hex') keys
+                from ranked
+            )
+            select totals.*,page.id,page.key,page.rank,page.score from totals left join
+                (select * from ranked where rank>:offset and rank<=:offset+25) page on true order by page.rank
+            """;
+        var hits=named.queryForList(sql,bind);
+        var first=hits.getFirst();
+        String hash=snapshot(q,version,(String)first.get("keys"));
+        if (q.page()>1 && !hash.equals(q.snapshot()))
+            throw new SearchFault(409,"snapshot_changed","Состав или порядок изменился. Откройте первую страницу.");
+        var ids=hits.stream().map(m->m.get("id")).filter(Objects::nonNull).toList();
+        var positions=new HashMap<Object,Map<String,Object>>();
+        if (!ids.isEmpty()) named.queryForList("""
+                select f.*,(select min(detected) from position_event where after_id=f.id) detected
+                from position_facts f where id in (:ids)
+                """,Map.of("ids",ids)).forEach(row->positions.put(row.get("id"),Rows.one(row)));
+        var items=new ArrayList<Map<String,Object>>();
+        for(var hit:hits) {
+            if(hit.get("id")==null) continue;
+            var item=new LinkedHashMap<String,Object>();
+            item.put("position",positions.get(hit.get("id")));
+            item.put("key",hit.get("key"));
+            item.put("rank",hit.get("rank"));
+            int score=((BigDecimal)hit.get("score")).setScale(0,RoundingMode.HALF_UP).intValue();
+            item.put("score",score);
+            item.put("factors",List.of(Map.of("code","S","applicable",true,"contribution",score,
+                    "explanation","Смысловая близость запроса к названию по E5","fragments",List.of(),"version",version)));
+            item.put("feedback",null);
+            item.put("contextToken",null);
+            items.add(item);
+        }
+        return response(q,hash,items,first,index,fingerprint);
+    }
+
+    private static Map<String,Object> response(SearchQuery q,String hash,List<Map<String,Object>> items,
+                                               Map<String,Object> row,Map<String,Object> index,String fingerprint) {
+        long count=(long)row.get("positions"), eligible=(long)row.get("eligible"), failed=(long)row.get("failed");
+        var versions=new LinkedHashMap<String,Object>();
+        versions.put("encoder",fingerprint);
+        versions.put("normalization","nfc-space-v1");
+        versions.put("scoring","semantic-1");
+        for (String key:List.of("dictionary","preferences","profileRevision","candidateId")) versions.put(key,null);
+        var result=new LinkedHashMap<String,Object>();
+        result.put("requestedMode",q.mode());
+        result.put("configuredMethod","M2");
+        result.put("effectiveMode","M2");
+        result.put("fallbackReason",null);
+        result.put("versions",versions);
+        result.put("capabilities",Map.of("feedback",false));
+        result.put("snapshot",hash);
+        result.put("page",q.page());
+        result.put("pageSize",25);
+        result.put("hasNext",count>25L*q.page());
+        result.put("items",items);
+        result.put("summary",Rows.one(Map.of("positions",count,"customers",row.get("customers"),
+                "total",row.get("total"),"missing",row.get("missing"))));
+        var coverage=new LinkedHashMap<>(index);
+        coverage.put("index",index);
+        coverage.put("eligible",eligible);
+        coverage.put("indexed",count);
+        coverage.put("failed",failed);
+        coverage.put("pending",eligible-count-failed);
+        result.put("coverage",coverage);
+        result.put("warnings",count<eligible?List.of("Выдача неполная. Часть названий ещё не проиндексирована."):List.of());
+        return result;
+    }
+}

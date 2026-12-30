@@ -1,7 +1,7 @@
 #requires -Version 7.3
 [CmdletBinding()]
 param(
-    [ValidateSet('check','init','baseline','stop','up','seed')][string]$Action='check',
+    [ValidateSet('check','init','baseline','stop','up','seed','index-status','rebuild','simulate-outage','restore-model')][string]$Action='check',
     [ValidateSet('qa30','base30')][string]$Target='qa30',
     [ValidateSet('S')][string]$Dataset='S',
     [switch]$WithoutEncoder,
@@ -152,6 +152,8 @@ begin
 end $guard$;
 create extension if not exists vector with schema public;
 create schema if not exists semantic authorization eis_owner;
+grant usage on schema demo_guard to procurement_app;
+grant select on demo_guard.marker to procurement_app;
 commit;
 '@ | docker exec -i procurement-qa30-db-1 psql -X -U postgres -d procurement_qa30 -v ON_ERROR_STOP=1
 }
@@ -160,6 +162,8 @@ function Start-QaCandidate {
     # Хеши сверяются до запуска. Веса подключаются только в контейнере E5 для чтения.
     $weights=(Test-Path "$store/e5/model.onnx") -and (Test-Path "$store/e5/tokenizer.json")
     if ($weights -and !$WithoutEncoder) { python tests/intelligence/fetch_e5.py --verify }
+    # В Windows bind mount удерживает JAR до остановки учебного приложения.
+    Invoke-QaCompose qa30 @('stop','app')
     python tests/quality/assemble.py qa30
     Initialize-QaVector
     Invoke-QaCompose qa30 @('run','--rm','--no-deps','migrate')
@@ -183,6 +187,9 @@ if ($DefinitionOnly) { return }
 Push-Location $root
 try {
     if ($Action -eq 'baseline') { $Target='base30' }
+    if ($Action -in 'index-status','rebuild','simulate-outage','restore-model' -and $Target -ne 'qa30') {
+        throw 'Операции с индексом разрешены только на qa30'
+    }
     $targets=if ($Action -in 'check','init') { 'qa30','base30' } else { $Target }
     foreach ($kind in $targets) { Test-QaProject $kind }
     switch ($Action) {
@@ -203,6 +210,13 @@ try {
             if ($Target -ne 'qa30') { throw 'Учебные наборы загружаются только в qa30' }
             $sql=python -X utf8 tests/intelligence/seed.py --dataset $Dataset
             $sql | docker exec -i procurement-qa30-db-1 psql -X -U postgres -d procurement_qa30 -v ON_ERROR_STOP=1
+        }
+        index-status { Invoke-RestMethod 'http://127.0.0.1:18300/api/v1/search/status' -NoProxy -TimeoutSec 10 }
+        rebuild { Invoke-QaCompose qa30 @('run','--rm','--no-deps','-e','INDEX_COMMAND=rebuild','app') }
+        simulate-outage { Invoke-QaCompose qa30 @('stop','encoder') }
+        restore-model {
+            python tests/intelligence/fetch_e5.py --verify
+            Invoke-QaCompose qa30 @('up','--no-deps','--wait','--wait-timeout','100','-d','encoder')
         }
         stop { Invoke-QaCompose $Target @('stop') }
     }

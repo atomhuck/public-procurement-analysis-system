@@ -53,7 +53,7 @@ export async function api<T>(
   }
   const response = await fetch('/api/v1' + path, {
     method,
-    signal: method === 'GET' ? signal : undefined,
+    signal: method === 'GET' || (method === 'POST' && path === '/search') ? signal : undefined,
     headers: request,
     body: JSON.stringify(body),
   })
