@@ -1,6 +1,11 @@
 # Только два локальных проекта. Никаких внешних томов, сборщика и доступа к ЕИС.
 name: procurement-${QA_KIND}
 networks:
+  inference:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${QA_INFERENCE}
   ui:
     ipam:
       config:
@@ -42,13 +47,44 @@ services:
     volumes: ["./data/qa30/${QA_KIND}.jar:/app.jar:ro"]
     environment:
       MIGRATE: "true"
+      MIGRATE_SEMANTIC: "${QA_SEMANTIC}"
       DB_URL: jdbc:postgresql://db:5432/procurement_${QA_KIND}
       OWNER_PASSWORD: ${QA_OWNER}
     depends_on:
       db:
         condition: service_healthy
+  encoder:
+    image: procurement-qa30-encoder:local
+    build: ./intelligence
+    pull_policy: never
+    networks: [inference]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp:size=16m]
+    cpus: 2
+    mem_limit: 1600m
+    environment:
+      E5_DIR: /models
+      HF_HUB_OFFLINE: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    volumes:
+      - type: bind
+        source: ./data/qa30/e5
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8081/health/ready',timeout=2)"]
+      interval: 15s
+      timeout: 4s
+      start_period: 12s
+      retries: 4
   app:
-    networks: [default, ui]
+    networks: [default, ui, inference]
     image: eclipse-temurin:21-jre
     mem_limit: 560m
     command: ["java","-Xmx330m","-XX:ActiveProcessorCount=2","-jar","/app.jar"]
@@ -57,6 +93,9 @@ services:
     environment:
       DB_URL: jdbc:postgresql://db:5432/procurement_${QA_KIND}
       APP_PASSWORD: ${QA_APP}
+      SEARCH_ENABLED: "${QA_SEMANTIC}"
+      ENCODER_URL: http://encoder:8081
+      ENCODER_FINGERPRINT: 2ecd2e3a7972a8b8cb35b08db27abb969d6393235264092665cad07c58ffd37b
     depends_on:
       migrate:
         condition: service_completed_successfully

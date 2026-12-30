@@ -22,6 +22,29 @@ class Isolation(unittest.TestCase):
         self.assertEqual(p.returncode, expected, p.stderr)
         self.assertEqual("would-write" in p.stdout, expected == 0)
 
+    def test_pgvector_only_on_candidate(self):
+        self.invoke("""
+        if ($c.services.db.image -notlike 'pgvector/pgvector@sha256:*' -or
+            $c.services.migrate.environment.MIGRATE_SEMANTIC -ne 'true') { throw 'нет pgvector' }
+        $b=Read-QaConfig base30
+        Assert-QaConfig $b base30
+        if ($b.services.db.image -ne 'postgres:17.11-bookworm' -or
+            $b.services.migrate.environment.MIGRATE_SEMANTIC -eq 'true') { throw 'изменён эталон' }
+        """)
+
+    def test_encoder_trust_boundary(self):
+        self.invoke("""
+        if ($c.services.encoder.image -ne 'procurement-qa30-encoder:local') {throw 'Нет E5'}
+        """)
+        for change in (
+            "$c.networks.inference.internal=$false",
+            "$c.services.encoder.networks=$c.services.db.networks",
+            "$c.services.encoder.volumes[0].read_only=$false",
+            "$c.services.encoder.environment=$c.services.db.environment",
+        ):
+            with self.subTest(change=change):
+                self.invoke(change, 11)
+
     def test_allowed(self):
         self.invoke()
 

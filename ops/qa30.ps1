@@ -1,8 +1,10 @@
 #requires -Version 7.3
 [CmdletBinding()]
 param(
-    [ValidateSet('check','init','baseline','stop')][string]$Action='check',
+    [ValidateSet('check','init','baseline','stop','up','seed')][string]$Action='check',
     [ValidateSet('qa30','base30')][string]$Target='qa30',
+    [ValidateSet('S')][string]$Dataset='S',
+    [switch]$WithoutEncoder,
     [switch]$DefinitionOnly
 )
 $ErrorActionPreference='Stop'
@@ -28,8 +30,13 @@ function Invoke-QaCompose($kind, [string[]]$Arguments) {
         $envFile="$root/tests/quality/empty.env"
         foreach ($key in 'ADMIN','OWNER','APP','READER','WRITER','MARK') { $vars["QA_$key"]='check-only' }
     }
+    $vars['QA_SEMANTIC']=if ($kind -eq 'qa30') { 'true' } else { 'false' }
+    if ($kind -eq 'qa30') {
+        $vars['QA_DB_IMAGE']='pgvector/pgvector@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba'
+    }
     $vars['QA_SUBNET']=if ($kind -eq 'qa30') { '10.253.210.0/27' } else { '10.253.211.0/27' }
     $vars['QA_BRIDGE']=if ($kind -eq 'qa30') { '10.253.212.0/27' } else { '10.253.213.0/27' }
+    $vars['QA_INFERENCE']=if ($kind -eq 'qa30') { '10.253.214.0/27' } else { '10.253.215.0/27' }
     $previous=@{}
     foreach ($key in @('QA_ADMIN','QA_OWNER','QA_APP','QA_READER','QA_WRITER','QA_MARK') + @($vars.Keys)) {
         if (!$previous.ContainsKey($key)) { $previous[$key]=[Environment]::GetEnvironmentVariable($key) }
@@ -62,6 +69,10 @@ function Assert-QaConfig($c,$kind) {
     }
     if (!$vol.labels.'procurement.isolation' -or $c.name -cne $project -or $vol.name -cne "${project}_pgdata" -or $vol.external -or
         $c.networks.default.name -cne "${project}_default" -or !$c.networks.default.internal -or
+        $c.networks.inference.name -cne "${project}_inference" -or !$c.networks.inference.internal -or
+        $c.networks.inference.external -or !$s.encoder.read_only -or $s.encoder.ports -or
+        @($s.encoder.volumes).Count -ne 1 -or $s.encoder.volumes[0].target -ne '/models' -or
+        ($s.encoder.environment.PSObject.Properties.Name -match '(DB|PASSWORD|SECRET|TOKEN$|PGUSER)') -or
         $c.networks.ui.name -cne "${project}_ui" -or $c.networks.ui.external -or
         $c.networks.default.external -or $s.db.environment.POSTGRES_DB -cne $db -or
         $s.app.environment.DB_URL -cne $url -or $s.migrate.environment.DB_URL -cne $url -or
@@ -71,13 +82,20 @@ function Assert-QaConfig($c,$kind) {
     }
     foreach ($name in $s.PSObject.Properties.Name) {
         $service=$s.$name
-        $expected=if ($name -eq 'app') { 'default,ui' } else { 'default' }
-        if ($name -notin 'db','app','migrate' -or ($name -ne 'app' -and $service.ports) -or
+        $expected=if ($name -eq 'app') { 'default,inference,ui' } elseif ($name -eq 'encoder') { 'inference' } else { 'default' }
+        if ($name -notin 'db','app','migrate','encoder' -or ($name -ne 'app' -and $service.ports) -or
             $service.network_mode -or $service.privileged -or $service.container_name -or
             (($service.networks.PSObject.Properties.Name | Sort-Object) -join ',') -ne $expected) { throw 'Небезопасный сервис' }
         foreach ($mount in $service.volumes) {
             if ($mount.type -eq 'volume' -and $name -eq 'db' -and $mount.source -ceq 'pgdata' -and
                 $mount.target -ceq '/var/lib/postgresql/data') { continue }
+            if ($name -eq 'encoder') {
+                if ($mount.type -ne 'bind' -or !$mount.read_only -or
+                    [IO.Path]::GetFullPath($mount.source) -ne [IO.Path]::GetFullPath("$store/e5")) {
+                    throw 'Подмена файлов модели'
+                }
+                continue
+            }
             if ($mount.type -ne 'bind' -or !$mount.read_only -or
                 [IO.Path]::GetFullPath($mount.source) -notin @('db/init','db/ensure-roles.sh',
                 'tests/quality/marker.sh',"data/qa30/$kind.jar").ForEach({[IO.Path]::GetFullPath("$root/$_")})) {
@@ -119,6 +137,48 @@ function Initialize-QaProject($kind) {
     New-Item -ItemType File -Path $file -Value ($lines -join [Environment]::NewLine) | Out-Null
 }
 
+function Initialize-QaVector {
+    # Сначала идентификация тома и БД. Расширение создаёт только одноразовая команда администратора.
+    Test-QaProject qa30
+    Invoke-QaCompose qa30 @('up','-d','--wait','db')
+    Test-QaProject qa30
+    @'
+begin;
+do $guard$
+begin
+    if current_database() <> 'procurement_qa30'
+       or (select name from demo_guard.marker) is distinct from 'synthetic-only'
+    then raise exception 'Неверная учебная БД'; end if;
+end $guard$;
+create extension if not exists vector with schema public;
+create schema if not exists semantic authorization eis_owner;
+commit;
+'@ | docker exec -i procurement-qa30-db-1 psql -X -U postgres -d procurement_qa30 -v ON_ERROR_STOP=1
+}
+
+function Start-QaCandidate {
+    # Хеши сверяются до запуска. Веса подключаются только в контейнере E5 для чтения.
+    $weights=(Test-Path "$store/e5/model.onnx") -and (Test-Path "$store/e5/tokenizer.json")
+    if ($weights -and !$WithoutEncoder) { python tests/intelligence/fetch_e5.py --verify }
+    python tests/quality/assemble.py qa30
+    Initialize-QaVector
+    Invoke-QaCompose qa30 @('run','--rm','--no-deps','migrate')
+    Invoke-QaCompose qa30 @('up','--no-deps','--force-recreate','-d','app')
+    for ($i=0; $i -lt 45; $i++) {
+        try {
+            $health=Invoke-RestMethod 'http://127.0.0.1:18300/actuator/health' -NoProxy -TimeoutSec 2
+            if ($health.status -eq 'UP') { break }
+        } catch { Start-Sleep 1 }
+    }
+    if ($health.status -ne 'UP') { throw 'Приложение не готово' }
+    if (!$weights -or $WithoutEncoder) {
+        Invoke-QaCompose qa30 @('stop','encoder')
+        Write-Warning 'Доступен только поиск по правилам'
+        return
+    }
+    Invoke-QaCompose qa30 @('up','--no-deps','--wait','--wait-timeout','100','-d','encoder')
+}
+
 if ($DefinitionOnly) { return }
 Push-Location $root
 try {
@@ -134,6 +194,15 @@ try {
             git archive --format=zip -o "$store/base.zip" $baseline
             [IO.Compression.ZipFile]::ExtractToDirectory("$store/base.zip","$store/base")
             Set-Content "$store/base.sha" $baseline
+        }
+        up {
+            if ($Target -ne 'qa30') { throw 'Эталон изолирован от новой версии' }
+            Start-QaCandidate
+        }
+        seed {
+            if ($Target -ne 'qa30') { throw 'Учебные наборы загружаются только в qa30' }
+            $sql=python -X utf8 tests/intelligence/seed.py --dataset $Dataset
+            $sql | docker exec -i procurement-qa30-db-1 psql -X -U postgres -d procurement_qa30 -v ON_ERROR_STOP=1
         }
         stop { Invoke-QaCompose $Target @('stop') }
     }
