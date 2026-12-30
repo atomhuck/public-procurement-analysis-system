@@ -1,8 +1,9 @@
 #requires -Version 7.3
 [CmdletBinding()]
-param([switch]$Rotate)
+param([switch]$Rotate,[switch]$Qa30)
 $ErrorActionPreference='Stop'
-$folder=Join-Path (Split-Path $PSScriptRoot) 'data/model-owner'
+$relative=if ($Qa30) { 'data/qa30/qa30-models/owner' } else { 'data/model-owner' }
+$folder=Join-Path (Split-Path $PSScriptRoot) $relative
 $file=Join-Path $folder 'verifier'
 if ((Test-Path -LiteralPath $file) -ne $Rotate.IsPresent) {
     throw 'Для смены существующего секрета используйте -Rotate. Для первой настройки не указывайте этот параметр.'

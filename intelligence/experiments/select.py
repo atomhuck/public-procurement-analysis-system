@@ -51,13 +51,15 @@ def grid(folder, train, valid, rows, identity):
     return dict(state="draft",variants=results,best="%d-%d"%best,metrics=scores[best])
 
 
-def topic(folder, train, valid, model, identity):
+def topic(folder, train, valid, model, identity, selected=("M5","M6")):
     results = {}
     if model["state"]=="draft":
         results["M4"] = dict(state="draft",metrics=model["scores"][str(model["alpha"])],artifact=digest(model))
     else:
         results["M4"] = model
     for method in ("M5","M6"):
+        if method not in selected:
+            continue
         try:
             target = folder/method
             target.mkdir(parents=True)
@@ -83,7 +85,7 @@ def topic(folder, train, valid, model, identity):
         except (ValueError,OSError,MemoryError,CatBoostError) as exc:
             results[method] = dict(state="insufficient" if isinstance(exc,Insufficient) else "failed",
                                    reason=type(exc).__name__+" "+str(exc))
-    if results["M5"].get("best") and results["M6"].get("best") and results["M5"]["best"]!=results["M6"]["best"]:
+    if results.get("M5",{}).get("best") and results.get("M6",{}).get("best") and results["M5"]["best"]!=results["M6"]["best"]:
         results["M6"]["control"] = results["M5"]["best"]
     return results
 

@@ -86,6 +86,32 @@ function Assert-QaConfig($c,$kind) {
     }
     foreach ($name in $s.PSObject.Properties.Name) {
         $service=$s.$name
+        $files="$store/$kind-models"
+        if ($name -in 'trainer','scoring') {
+            $inputMounts=@{'/app/intelligence'="$root/intelligence"}
+            $writeMounts=@()
+            if ($name -eq 'trainer') {
+                if ($service.network_mode -ne 'none' -or $service.networks) { throw 'Сеть исполнителя' }
+                foreach ($part in 'datasets','requests','results','drafts') { $inputMounts["/$part"]="$files/$part" }
+                $writeMounts=@('/results','/drafts')
+            } else {
+                if ($service.network_mode -or ($service.networks.PSObject.Properties.Name -join ',') -ne 'inference') {
+                    throw 'Сеть прогноза'
+                }
+                $inputMounts['/registry']="$files/registry"
+            }
+            if (!$service.read_only -or $service.privileged -or $service.devices -or $service.ports -or
+                $service.environment -or $service.image -cne 'procurement-qa30-experiment:local' -or
+                @($service.volumes).Count -ne $inputMounts.Count) { throw 'Контейнер модели' }
+            foreach ($mount in $service.volumes) {
+                if ($mount.type -ne 'bind' -or !$inputMounts.ContainsKey($mount.target) -or
+                    [bool]$mount.read_only -eq ($mount.target -in $writeMounts) -or
+                    [IO.Path]::GetFullPath($mount.source) -ne [IO.Path]::GetFullPath($inputMounts[$mount.target])) {
+                    throw 'Подмена файлов задания'
+                }
+            }
+            continue
+        }
         if ($name -eq 'experiment') {
             if ($service.network_mode -ne 'none' -or !$service.read_only -or $service.networks -or
                 $service.environment -or $service.privileged -or $service.ports -or $service.devices -or
@@ -104,6 +130,14 @@ function Assert-QaConfig($c,$kind) {
         foreach ($mount in $service.volumes) {
             if ($mount.type -eq 'volume' -and $name -eq 'db' -and $mount.source -ceq 'pgdata' -and
                 $mount.target -ceq '/var/lib/postgresql/data') { continue }
+            if ($name -eq 'app' -and $mount.target -in '/jobs/requests','/jobs/results','/owner','/registry') {
+                $part=$mount.target.Split('/')[-1]
+                if ($mount.type -ne 'bind' -or [bool]$mount.read_only -eq ($part -eq 'requests') -or
+                    [IO.Path]::GetFullPath($mount.source) -ne [IO.Path]::GetFullPath("$files/$part")) {
+                    throw 'Подмена файлов приложения'
+                }
+                continue
+            }
             if ($name -eq 'encoder') {
                 if ($mount.type -ne 'bind' -or !$mount.read_only -or
                     [IO.Path]::GetFullPath($mount.source) -ne [IO.Path]::GetFullPath("$store/e5")) {
@@ -177,6 +211,9 @@ function Start-QaCandidate {
     # Хеши сверяются до запуска. Веса подключаются только в контейнере E5 для чтения.
     $weights=(Test-Path "$store/e5/model.onnx") -and (Test-Path "$store/e5/tokenizer.json")
     if ($weights -and !$WithoutEncoder) { python tests/intelligence/fetch_e5.py --verify }
+    foreach ($part in 'requests','results','owner','registry','datasets','drafts') {
+        [void][IO.Directory]::CreateDirectory("$store/qa30-models/$part")
+    }
     # В Windows bind mount удерживает JAR до остановки учебного приложения.
     Invoke-QaCompose qa30 @('stop','app')
     python tests/quality/assemble.py qa30
@@ -190,6 +227,9 @@ function Start-QaCandidate {
         } catch { Start-Sleep 1 }
     }
     if ($health.status -ne 'UP') { throw 'Приложение не готово' }
+    if ((docker image ls --format '{{.Repository}}:{{.Tag}}') -contains 'procurement-qa30-experiment:local') {
+        Invoke-QaCompose qa30 @('up','--no-deps','-d','scoring','trainer')
+    }
     if (!$weights -or $WithoutEncoder) {
         Invoke-QaCompose qa30 @('stop','encoder')
         Write-Warning 'Доступен только поиск по правилам'

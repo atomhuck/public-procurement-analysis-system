@@ -88,17 +88,58 @@ services:
     image: eclipse-temurin:21-jre
     mem_limit: 560m
     command: ["java","-Xmx330m","-XX:ActiveProcessorCount=2","-jar","/app.jar"]
-    volumes: ["./data/qa30/${QA_KIND}.jar:/app.jar:ro"]
+    volumes:
+      - ./data/qa30/${QA_KIND}.jar:/app.jar:ro
+      - ./data/qa30/${QA_KIND}-models/requests:/jobs/requests
+      - ./data/qa30/${QA_KIND}-models/results:/jobs/results:ro
+      - ./data/qa30/${QA_KIND}-models/registry:/registry:ro
+      - ./data/qa30/${QA_KIND}-models/owner:/owner:ro
     ports: ["127.0.0.1:${QA_PORT}:8080"]
     environment:
       DB_URL: jdbc:postgresql://db:5432/procurement_${QA_KIND}
       APP_PASSWORD: ${QA_APP}
+      MODEL_OWNER_FILE: /owner/verifier
+      MODEL_REGISTRY: /registry
+      MODEL_JOBS: /jobs
       SEARCH_ENABLED: "${QA_SEMANTIC}"
       ENCODER_URL: http://encoder:8081
       ENCODER_FINGERPRINT: 2ecd2e3a7972a8b8cb35b08db27abb969d6393235264092665cad07c58ffd37b
     depends_on:
       migrate:
         condition: service_completed_successfully
+  scoring:
+    image: procurement-qa30-experiment:local
+    pull_policy: never
+    command: ["python","-m","intelligence.serving.score"]
+    networks: [inference]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1
+    mem_limit: 650m
+    pids_limit: 96
+    tmpfs: [/tmp:size=32m]
+    volumes:
+      - ./intelligence:/app/intelligence:ro
+      - ./data/qa30/${QA_KIND}-models/registry:/registry:ro
+  trainer:
+    image: procurement-qa30-experiment:local
+    pull_policy: never
+    command: ["python","-m","intelligence.experiments.worker"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1
+    mem_limit: 1000m
+    pids_limit: 96
+    tmpfs: [/tmp:size=64m]
+    volumes:
+      - ./intelligence:/app/intelligence:ro
+      - ./data/qa30/${QA_KIND}-models/datasets:/datasets:ro
+      - ./data/qa30/${QA_KIND}-models/requests:/requests:ro
+      - ./data/qa30/${QA_KIND}-models/results:/results
+      - ./data/qa30/${QA_KIND}-models/drafts:/drafts
   experiment:
     profiles: [offline]
     image: procurement-qa30-experiment:local

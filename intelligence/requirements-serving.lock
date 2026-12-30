@@ -1,0 +1,2 @@
+# Ровно те же версии CatBoost и численных библиотек, что при сохранении cbm.
+-r requirements-experiment.lock

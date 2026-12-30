@@ -192,3 +192,18 @@ def test_invalid_centers(experience,tmp_path):
     result = select.topic(tmp_path,rows,valid,model,dict(profile="design",run="demo"))
     assert result["M5"]["state"]=="draft"
     assert result["M6"]["state"]=="failed"
+
+
+def test_only_m5(experience,tmp_path):
+    root,manifest = experience
+    result = select.topic(tmp_path,read(root/"dev/train.json")[:60],read(root/"dev/validation.json")[:6],
+                          {"state":"insufficient","reason":"skipped"},dict(profile="design",run="demo"),{"M5"})
+    assert result["M5"]["state"]=="draft" and "M6" not in result
+
+
+def test_shared_variant_preserved(experience,tmp_path,monkeypatch):
+    root,manifest = experience
+    model = read(root/"trained/m4.json")["package"]["models"]["design"]
+    monkeypatch.setattr(select,"grid",lambda *args:dict(best="4-100" if args[1].method=="M5" else "6-250"))
+    result = select.topic(tmp_path,read(root/"dev/train.json")[:60],read(root/"dev/validation.json")[:6],model,{})
+    assert result["M6"]["control"]=="4-100"
