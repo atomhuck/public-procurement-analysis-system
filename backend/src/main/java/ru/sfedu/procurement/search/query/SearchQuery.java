@@ -25,7 +25,7 @@ public record SearchQuery(String mode, String query, String profile, SortedMap<S
         require(body.isObject(), "request");
         body.fieldNames().forEachRemaining(k -> require(ALLOWED.contains(k),"request"));
         String mode = body.path("mode").asText();
-        require(mode.equals("semantic"), "mode");
+        require(mode.equals("semantic") || mode.equals("hybrid"), "mode");
         String text = normalize(body.path("query").asText(""));
         require(body.path("query").isTextual() && !text.isEmpty() && text.codePointCount(0,text.length())<=500, "query");
         var profile = body.path("profile").asText("");

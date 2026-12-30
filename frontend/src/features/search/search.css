@@ -50,3 +50,28 @@
 .semantic .table {
   overflow: hidden;
 }
+
+.profileChoice, .factor {
+  display: grid;
+  gap: 6px 16px;
+  align-items: center;
+  margin: 14px 0;
+}
+.profileChoice {
+  grid-template-columns: repeat(auto-fit,minmax(min(260px,100%),1fr));
+}
+.factor {
+  grid-template-columns: minmax(0,1fr) auto;
+}
+.factor meter {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 10px;
+}
+.breakdown mark {
+  color: #172f39;
+  background: #ffe6a5;
+}
+.detail h3 {
+  margin-top: 12px;
+}

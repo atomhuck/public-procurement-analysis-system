@@ -191,3 +191,27 @@ test('сигнал отмены выдачи не применяется к из
   await api('/subscriptions', 'POST', {}, {}, AbortSignal.abort())
   expect(call.mock.calls[1][1].signal).toBeUndefined()
 })
+
+test('профиль смягчается, обязательные условия и текст остаются, подписка берёт только B0', async () => {
+  const hybrid = { ...result, requestedMode: 'hybrid', effectiveMode: 'M3',
+    versions: { ...result.versions, scoring: 'hybrid-1', preferences: 'synthetic-1' } }
+  post.mockResolvedValueOnce(Response.json({ ...hybrid, fallbackReason: 'no_active_model' }))
+    .mockResolvedValueOnce(Response.json({ ...hybrid, fallbackReason: 'no_profile' }))
+  show('?q=тепл&profile=schemes&okpdPrefix=71&exclude=газ')
+  click('По смыслу')
+  setText('Свободное описание работ')
+  click('По профилю')
+  const box = screen.getByRole('searchbox', { name: 'Запрос по профилю' }) as HTMLInputElement
+  expect(box.value).toBe('Свободное описание работ')
+  click('Найти')
+  await screen.findByText(/нет активной обученной модели/)
+  expect(body()).toEqual({ query: box.value, mode: 'hybrid', profile: 'schemes',
+    filters: { okpdPrefix: '71', exclude: 'газ' }, page: 1 })
+  fireEvent.change(screen.getByLabelText('Направление'), { target: { value: '' } })
+  click('Найти')
+  await screen.findByText(/Без направления учитываются/)
+  click('По правилам')
+  const href = screen.getByRole('link',{ name: 'Создать подписку' }).getAttribute('href')!
+  expect(decodeURIComponent(href)).not.toContain('Свободное')
+  expect(href).toContain('profile=schemes')
+})

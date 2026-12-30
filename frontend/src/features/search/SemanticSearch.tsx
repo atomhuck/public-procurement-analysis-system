@@ -4,25 +4,27 @@ import { api, money, date, type Position, type Filters, type CatalogResult } fro
 import { fields, draftFrom } from '../../api/catalogFilters'
 import { Profiles } from '../../components/CatalogFilters'
 import { SearchStatus, type Coverage } from './SearchStatus'
+import { ScoreBreakdown, type Factor } from './ScoreBreakdown'
 import './search.css'
 
 const example = 'Разработка и актуализация схем теплоснабжения муниципальных образований'
 const hard = ['planYear', 'year', 'minAmount', 'maxAmount', 'customerId', 'okpdPrefix', 'exclude']
-type Request = { mode: 'semantic'; query: string; profile?: string; filters: Filters; page: number; snapshot?: string }
+type Mode = 'semantic' | 'hybrid'
+type Request = { mode: Mode; query: string; profile?: string; filters: Filters; page: number; snapshot?: string }
 type Hit = {
   key: string; rank: number; score: number; position: Position & { fetched: string; detected?: string }
-  factors: { code: string; explanation: string; contribution: number }[]
+  factors: Factor[]
 }
 type Result = {
   page: number; items: Hit[]; hasNext: boolean; snapshot: string; effectiveMode: string
-  versions: { encoder: string }
+  versions: { encoder: string; scoring: string; preferences: string }; fallbackReason: string | null
   summary: CatalogResult['summary']; coverage: Coverage; warnings: string[]
 }
 type View = { request: Request; result: Result }
 type Draft = { text: string; filters: Filters }
 
 // Единственная закладка в памяти вкладки. Запрос и результаты не попадают в URL или localStorage.
-let last: { key: string; draft: Draft; view?: View; selected?: string } | undefined
+let last: { key: string; mode: Mode; draft: Draft; view?: View; selected?: string } | undefined
 export function returnToRules(key: string, params: URLSearchParams) {
   if (last?.key !== key) return
   const draft = last.draft.filters
@@ -38,23 +40,23 @@ export function returnToRules(key: string, params: URLSearchParams) {
 }
 
 export function previousSearch(key: string) {
-  return last?.key === key ? key : ''
+  return last?.key === key ? { key, kind: last.mode } : undefined
 }
 
-export function SemanticSearch({ rules }: { rules: () => void }) {
+export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode }) {
   const url = useLocation()
   const saved = last?.key === url.key ? last : undefined
   const [draft, change] = useState<Draft>(() => saved?.draft ?? {
     text: '', filters: draftFrom(new URLSearchParams(url.search)),
   })
-  const [view, show] = useState<View | undefined>(saved?.view)
+  const [view, show] = useState<View | undefined>(saved?.mode === mode ? saved.view : undefined)
   const [selected, select] = useState(saved?.selected)
   const [error, fail] = useState<{ message: string; retry?: Request; conflict?: boolean }>()
   const [busy, wait] = useState(false)
   const pending = useRef<AbortController | null>(null)
   useEffect(() => {
-    last = { key: url.key, draft, view, selected }
-  }, [url.key, draft, view, selected])
+    last = { key: url.key, mode, draft, view, selected }
+  }, [url.key, mode, draft, view, selected])
   useEffect(() => () => pending.current?.abort(), [])
 
   function cancel() {
@@ -89,18 +91,18 @@ export function SemanticSearch({ rules }: { rules: () => void }) {
       return
     }
     const filters = Object.fromEntries(Object.entries(draft.filters).filter(([k,v]) => hard.includes(k) && v.trim()))
-    void run({ mode: 'semantic', query, profile: draft.filters.profile, filters, page: 1 })
+    void run({ mode, query, profile: draft.filters.profile, filters, page: 1 })
   }
   const set = (key: string, value: string) => change({ ...draft, filters: { ...draft.filters, [key]: value } })
   const retry = error?.retry
   const { result, request } = view ?? {}
   return (
     <section className="semantic">
-      <h1>Поиск по смыслу</h1>
+      <h1>{mode === 'hybrid' ? 'Поиск по профилю' : 'Поиск по смыслу'}</h1>
       <p>Опишите нужную работу своими словами. Модель сравнит запрос с названиями закупок.</p>
       <form onSubmit={e => { e.preventDefault(); submit() }}>
         <div id="lookup">
-          <input type="search" aria-label="Запрос по смыслу" placeholder="Например, обновление схем отопления"
+          <input type="search" aria-label={mode === 'hybrid' ? 'Запрос по профилю' : 'Запрос по смыслу'} placeholder="Например, обновление схем отопления"
             maxLength={500} value={draft.text} onChange={e => change({ ...draft, text: e.target.value })} />
           <button className="primary">Найти</button>
         </div>
@@ -109,15 +111,19 @@ export function SemanticSearch({ rules }: { rules: () => void }) {
           <button type="button" onClick={() => { cancel(); change({ text: '', filters: {} }); show(undefined) }}>Очистить</button>
           {busy && <button type="button" onClick={cancel}>Отменить</button>}
         </div>
+        {mode === 'hybrid' && <div className="profileChoice">
+          <Profiles value={draft.filters.profile || ''} change={v => set('profile', v)} />
+          <p>Направление влияет на баллы. Позиции без совпадений остаются в списке. Предпочтения ОКПД2 учебные.</p>
+        </div>}
         <details>
           <summary>Условия отбора · {hard.filter(k => draft.filters[k]).length}</summary>
           <div className="conditions">
-            <Profiles value={draft.filters.profile || ''} change={v => set('profile', v)} />
+            {mode === 'semantic' && <Profiles value={draft.filters.profile || ''} change={v => set('profile', v)} />}
             {hard.map(k => <label key={k}>{fields[k]}
               <input value={draft.filters[k] || ''} maxLength={160} onChange={e => set(k, e.target.value)} />
             </label>)}
           </div>
-          <p>Направление сохраняется для сравнения. Обязательные слова и сортировка действуют только в поиске по правилам.</p>
+          <p>Обязательные слова и сортировка действуют только в поиске по правилам. Исключения и выбранный префикс обязательны во всех режимах.</p>
         </details>
       </form>
       <SearchStatus />
@@ -139,7 +145,14 @@ export function SemanticSearch({ rules }: { rules: () => void }) {
           <strong>Доступно {result.coverage.indexed} из {result.coverage.eligible} · Заказчиков {result.summary.customers}</strong>
           <div>Финансирование · {result.summary.positions === result.summary.missing ? 'Не указано' : money(result.summary.total)}
             {' · '}Без суммы {result.summary.missing}</div>
-          <div className="caption">{result.effectiveMode} · Баллы показывают сходство названий. Чем больше балл, тем ближе смысл.</div>
+          <div className="caption">{result.effectiveMode} · {mode === 'semantic'
+            ? 'Баллы показывают сходство названий. Чем больше балл, тем ближе смысл.'
+            : 'Баллы учитывают смысл, слова и доступные признаки профиля. Это не вероятность.'}</div>
+          {mode === 'hybrid' && <div className="caption">
+            {result.fallbackReason === 'no_profile' ? 'Без направления учитываются смысл и слова.' :
+              'В этом направлении нет активной обученной модели. Применены базовые веса.'}
+            {' · '}{result.versions.scoring} · {result.versions.preferences}
+          </div>}
         </section>
         {!result.items.length && <p>{result.coverage.eligible ? 'Ожидаем индексацию позиций.' : 'По этим условиям позиций нет.'}</p>}
         <div className="table">
@@ -150,7 +163,7 @@ export function SemanticSearch({ rules }: { rules: () => void }) {
               <div>Год плана · {p.planYear}　 Год позиции · {p.plannedYear ?? 'Не указан'}　 {money(p.amount)}</div>
               {key === selected && <div className="detail">
                 <h3>Почему в выдаче</h3>
-                {factors.map(f => <p key={f.code}><span>{f.explanation}</span> · {f.contribution}</p>)}
+                <ScoreBreakdown title={p.title} factors={factors} />
                 <p className="caption">Версия E5 · {result.versions.encoder.slice(0,12)}</p>
                 <h3>Заказчик</h3>
                 <p>{p.customerName} · ИНН {p.inn || 'не указан'}</p>

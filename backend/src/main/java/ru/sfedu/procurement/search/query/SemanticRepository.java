@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.*;
 import ru.sfedu.procurement.catalog.*;
+import ru.sfedu.procurement.search.ranking.FactorExtractor;
 import ru.sfedu.procurement.web.Rows;
 import static ru.sfedu.procurement.plans.PlanSnapshot.JSON;
 
@@ -17,11 +18,13 @@ public class SemanticRepository {
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate named;
     private final ProfileRules profiles;
+    private final FactorExtractor extractor;
 
     public SemanticRepository(JdbcTemplate db, ProfileRules profiles) {
         this.db=db;
         this.named=new NamedParameterJdbcTemplate(db);
         this.profiles=profiles;
+        this.extractor=new FactorExtractor(profiles);
     }
 
     public SearchQuery validate(com.fasterxml.jackson.databind.JsonNode body) {
@@ -100,19 +103,28 @@ public class SemanticRepository {
         if (bind.containsKey("code")) db.execute("set local plan_cache_mode = force_custom_plan");
         // Сводка и отпечаток связаны с той же полной сортировкой. Размножение строк
         // через коды и платежи исключено. Все дополнительные поля читаем только для страницы.
+        var hybrid = q.mode().equals("hybrid") ? new HybridRepository(extractor,q) : null;
+        String extra = hybrid==null ? "" : "p.title,replace(lower(normalize(p.title,NFC)),'ё','е') folded,";
+        String signals = hybrid==null ? "" : hybrid.signals(bind);
+        String scoreSql = hybrid==null ? "round(100*s,6)" : HybridRepository.SCORE;
         String sql="""
             with allowed as materialized (
                 select p.id,p.plan_number,p.version,p.ikz,v.customer_id,p.amount,
-            """+Eligibility.KEY+" as key "+Eligibility.FROM+criteria.sql()+"""
+            """+extra+Eligibility.KEY+" as key "+Eligibility.FROM+criteria.sql()+"""
             ), available as materialized (
-                select a.*,w.state,
-                    round((100*greatest(0,least(1,1-(e.embedding <=> cast(:vector as vector))/2)))::numeric,6) score
+                select a.id,a.key,a.plan_number,a.version,a.ikz,a.customer_id,a.amount,
+                    greatest(0,least(1,1-(e.embedding <=> cast(:vector as vector))/2))::numeric as s
+            """+signals+"""
                 from allowed a join search_work w on w.release_id=:release and w.position_id=a.id and w.state='done'
                 join semantic.embedding e using(release_id,position_id)
+            ), scored as (
+                select available.*,
+            """+scoreSql+"""
+                    as score from available
             ), ranked as materialized (
-                select id,key,score,customer_id,amount,
+                select id,key,s,score,customer_id,amount,
                     row_number() over(order by score desc,plan_number collate "C",version,ikz collate "C") as rank
-                from available
+                from scored
             ), totals as (
                 select count(*) positions, count(distinct customer_id) customers, count(*)-count(amount) missing,
                     coalesce(sum(amount),0.00) total, (select count(*) from allowed) eligible,
@@ -121,12 +133,14 @@ public class SemanticRepository {
                     encode(sha256(convert_to(coalesce(string_agg(key,',' order by rank),''),'UTF8')),'hex') keys
                 from ranked
             )
-            select totals.*,page.id,page.key,page.rank,page.score from totals left join
+            select totals.*,page.id,page.key,page.rank,page.score,page.s from totals left join
                 (select * from ranked where rank>:offset and rank<=:offset+25) page on true order by page.rank
             """;
         var hits=named.queryForList(sql,bind);
         var first=hits.getFirst();
-        String hash=snapshot(q,version,(String)first.get("keys"));
+        String method = hybrid==null ? "semantic-1" : HybridRepository.VERSION;
+        String signature = hybrid==null ? method : method+":"+ProfileRules.VERSION+":"+extractor.version();
+        String hash=snapshot(q,version+":"+signature,(String)first.get("keys"));
         if (q.page()>1 && !hash.equals(q.snapshot()))
             throw new SearchFault(409,"snapshot_changed","Состав или порядок изменился. Откройте первую страницу.");
         var ids=hits.stream().map(m->m.get("id")).filter(Objects::nonNull).toList();
@@ -139,33 +153,42 @@ public class SemanticRepository {
         for(var hit:hits) {
             if(hit.get("id")==null) continue;
             var item=new LinkedHashMap<String,Object>();
-            item.put("position",positions.get(hit.get("id")));
+            var position=positions.get(hit.get("id"));
+            item.put("position",position);
             item.put("key",hit.get("key"));
             item.put("rank",hit.get("rank"));
             int score=((BigDecimal)hit.get("score")).setScale(0,RoundingMode.HALF_UP).intValue();
             item.put("score",score);
-            item.put("factors",List.of(Map.of("code","S","applicable",true,"contribution",score,
+            item.put("factors",hybrid!=null
+                    ? hybrid.explain(position,(BigDecimal)hit.get("s"),(BigDecimal)hit.get("score"))
+                    : List.of(Map.of("code","S","applicable",true,"contribution",score,
                     "explanation","Смысловая близость запроса к названию по E5","fragments",List.of(),"version",version)));
             item.put("feedback",null);
             item.put("contextToken",null);
             items.add(item);
         }
-        return response(q,hash,items,first,index,fingerprint);
+        return response(q,hash,items,first,index,fingerprint,method);
     }
 
-    private static Map<String,Object> response(SearchQuery q,String hash,List<Map<String,Object>> items,
-                                               Map<String,Object> row,Map<String,Object> index,String fingerprint) {
+    private Map<String,Object> response(SearchQuery q,String hash,List<Map<String,Object>> items,
+                                               Map<String,Object> row,Map<String,Object> index,String fingerprint,String method) {
         long count=(long)row.get("positions"), eligible=(long)row.get("eligible"), failed=(long)row.get("failed");
         var versions=new LinkedHashMap<String,Object>();
         versions.put("encoder",fingerprint);
         versions.put("normalization","nfc-space-v1");
-        versions.put("scoring","semantic-1");
+        versions.put("scoring",method);
         for (String key:List.of("dictionary","preferences","profileRevision","candidateId")) versions.put(key,null);
+        boolean hybrid=q.mode().equals("hybrid");
+        if (hybrid) {
+            versions.put("dictionary",ProfileRules.VERSION);
+            versions.put("preferences",extractor.version());
+            versions.put("profileRevision",0);
+        }
         var result=new LinkedHashMap<String,Object>();
         result.put("requestedMode",q.mode());
-        result.put("configuredMethod","M2");
-        result.put("effectiveMode","M2");
-        result.put("fallbackReason",null);
+        result.put("configuredMethod",hybrid?"M3":"M2");
+        result.put("effectiveMode",hybrid?"M3":"M2");
+        result.put("fallbackReason",hybrid?(q.profile().isEmpty()?"no_profile":"no_active_model"):null);
         result.put("versions",versions);
         result.put("capabilities",Map.of("feedback",false));
         result.put("snapshot",hash);

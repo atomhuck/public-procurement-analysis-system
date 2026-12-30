@@ -14,16 +14,18 @@ import { CatalogResults } from '../components/CatalogResults'
 export default function Catalog() {
   const url = useLocation()
   const [mode, choose] = useState(() => previousSearch(url.key))
-  const semantic = mode === url.key
+  const selectedMode = mode?.key === url.key ? mode.kind : undefined
   const rules = () => {
-    choose('')
+    choose(undefined)
     const shared = returnToRules(url.key, params)
     if (shared) set(shared)
   }
   const modes = (
     <div role="group" aria-label="Режим поиска" className="searchModes">
-      <button aria-pressed={!semantic} onClick={rules}>По правилам</button>
-      <button title="Поиск по названию без обязательных слов. Сохраняются годы, суммы, ОКПД2, исключения и ID заказчика." aria-pressed={semantic} onClick={() => choose(url.key)}>По смыслу</button>
+      <button aria-pressed={!selectedMode} onClick={rules}>По правилам</button>
+      <button title="Поиск по названию без обязательных слов. Сохраняются годы, суммы, ОКПД2, исключения и ID заказчика." aria-pressed={selectedMode === 'semantic'} onClick={() => choose({key: url.key, kind: 'semantic'})}>По смыслу</button>
+      <button title="Направление влияет на порядок. Префикс ОКПД2 и исключения остаются обязательными."
+        aria-pressed={selectedMode === 'hybrid'} onClick={() => choose({key: url.key, kind: 'hybrid'})}>По профилю</button>
     </div>
   )
   const [params, set] = useSearchParams()
@@ -31,7 +33,7 @@ export default function Catalog() {
   const preserve = useRef(false)
   const [open, toggle] = useState(false)
   const [invalid, warn] = useState('')
-  const { data, error } = useAutoRead<CatalogResult>(semantic ? '' : '/catalog' + url.search, () => previewAutoRefresh, 30000)
+  const { data, error } = useAutoRead<CatalogResult>(selectedMode ? '' : '/catalog' + url.search, () => previewAutoRefresh, 30000)
   useEffect(() => {
     if (!preserve.current) change(draftFrom(params))
     preserve.current = false
@@ -62,7 +64,7 @@ export default function Catalog() {
   }
   const compact = useCompact(1279)
   useEffect(() => toggle(false), [compact])
-  if (semantic) return <>{modes}<SemanticSearch rules={rules} /></>
+  if (selectedMode) return <>{modes}<SemanticSearch key={selectedMode} mode={selectedMode} rules={rules} /></>
   const filters = (
     <form id="filters" className="visible" onSubmit={apply}>
       <CatalogFilters draft={draft} set={(key, value) => change({ ...draft, [key]: value })} reset={reset} />
