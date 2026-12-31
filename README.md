@@ -1,12 +1,44 @@
 # Система анализа государственных закупок
 
-MVP 2.1 для поиска инженерных работ по позициям планов-графиков 44-ФЗ. Источник — [публичная ЕИС](https://zakupki.gov.ru/epz/orderplan/search/results.html), регион **заказчика** — Ростовская область. План может измениться. Стадия извещения и факт заключения контракта не проверяются.
+Ветка разработки MVP 3.0 для поиска инженерных работ по позициям планов-графиков 44-ФЗ. Источник — [публичная ЕИС](https://zakupki.gov.ru/epz/orderplan/search/results.html), регион **заказчика** — Ростовская область. План может измениться. Стадия извещения и факт заключения контракта не проверяются.
 
 Для начала откройте [руководство пользователя](docs/user-guide.md) или [автономную демонстрацию](docs/demo.md). Изменения 2.1 включают ускоренный каталог, раздельную загрузку журнала, проверку условий подписки и адаптивное меню. [Карантин документов](docs/user-guide.md#карантин) · [Статус приёмки](docs/acceptance-2.1.md) · [Измерения](docs/performance.md) · [Ручная проверка](docs/usability.md).
 
 [Архитектура](docs/architecture.md) · [Контроль охвата ЕИС](docs/architecture.md#контроль-охвата-еис) · [REST API](docs/api.md) · [Обновление и восстановление](docs/recovery.md) · [Показ и проверки](docs/demo.md) · [Результаты приёмки MVP 2.0](docs/acceptance.md)
 
-## Первый запуск
+## Учебная установка MVP 3.0
+
+Ветка добавляет [смысловой поиск](docs/search.md), [формулу ранжирования](docs/ranking.md), журнал оценок и [управление моделями](docs/model-operations.md). Для всех пяти направлений на учебной установке действует M3. [Сравнение M1–M6](docs/evaluation-results.md) получено на синтетических примерах. Допуск обученных версий в рабочую систему остаётся закрытым.
+
+Нужны Git с историей 915687e, Docker с Linux-контейнерами и Compose v2, JDK 21, Node.js 22, Python 3.12 и PowerShell 7.3+. Команды ниже рассчитаны на Windows. Для установки зависимостей требуется сеть. Запускайте в чистой копии с незанятыми портами 18300–18303 и без другого проекта procurement-qa30 на этом Docker.
+
+```powershell
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$true
+python -m venv data/qa30/py
+python -m venv data/qa30/ml
+data/qa30/py/Scripts/python.exe -m pip install -r collector/requirements-test.txt
+data/qa30/ml/Scripts/python.exe -m pip install -r intelligence/requirements-test.txt -r intelligence/requirements-experiment.lock
+npm.cmd --prefix frontend ci
+python tests/intelligence/fetch_e5.py --download
+./ops/qa30.ps1 -Action check
+./ops/qa30.ps1 -Action verify
+docker build -t procurement-qa30-encoder:local -f intelligence/Dockerfile intelligence
+```
+
+Команда verify сверяет закреплённые веса, запускает тесты Python, сборку и тесты React, Maven с Testcontainers и проверку покрытия. Для запуска служб CatBoost подготовьте [изолированный образ](docs/adr/catboost.md). Для Linux amd64 на Docker Desktop зависимости можно забрать из контейнера подготовки. Сборка и выполнение модели не используют внешнюю сеть.
+
+```powershell
+$context = Join-Path $PWD ('data/qa30/build-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path "$context/wheels" | Out-Null
+Copy-Item intelligence/Experiment.Dockerfile,intelligence/requirements-experiment.lock -Destination $context
+docker run --rm -v "${context}:/build" procurement-qa30-encoder:local python -m pip download --no-cache-dir --only-binary=:all: --no-deps -r /build/requirements-experiment.lock -d /build/wheels
+docker build --network=none -t procurement-qa30-experiment:local -f "$context/Experiment.Dockerfile" $context
+```
+
+Затем следуйте [инструкции стенда](docs/search.md#изолированная-проверка). Заполнение S выполняется один раз. После готовности индекса откройте [локальный каталог](http://127.0.0.1:18300/) и [Модели](http://127.0.0.1:18300/models). Проверьте [сценарий обучения](docs/catboost.md). Для остановки учебного приложения и его служб есть `./ops/qa30.ps1 -Action stop`. Эта команда не удаляет данные.
+
+## Отдельная установка с подключением к источнику
 
 **Для существующей V3 сначала сделайте резервную копию и проверьте восстановление на отдельном томе.** Не запускайте старый сборщик после обновления. Профили schedule и import при обычном запуске выключены.
 
