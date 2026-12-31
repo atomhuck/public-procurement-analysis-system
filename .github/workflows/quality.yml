@@ -1,0 +1,41 @@
+name: Проверка MVP 3.0
+on:
+  push:
+    branches: [perf/mvp-3.0]
+  pull_request:
+    branches: [perf/mvp-3.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      MAVEN_OPTS: -Xmx250m -XX:ActiveProcessorCount=2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Подготовить зависимости и проверить закреплённые веса
+        run: |
+          python -m venv data/qa30/py
+          python -m venv data/qa30/ml
+          data/qa30/py/bin/python -m pip install -r collector/requirements-test.txt
+          data/qa30/ml/bin/python -m pip install -r intelligence/requirements-test.txt -r intelligence/requirements-experiment.lock
+          npm --prefix frontend ci
+          python tests/intelligence/fetch_e5.py --download
+      - name: Тесты, синтетическое обучение CatBoost и контроль покрытия
+        shell: pwsh
+        run: ./ops/qa30.ps1 -Action verify

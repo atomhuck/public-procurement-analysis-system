@@ -1,7 +1,7 @@
 #requires -Version 7.3
 [CmdletBinding()]
 param(
-    [ValidateSet('check','verify-recovery','init','baseline','stop','up','seed','index-status','rebuild','simulate-outage','restore-model','export','train','train-catboost','evaluate','report','promote','rollback')][string]$Action='check',
+    [ValidateSet('check','verify','verify-recovery','init','baseline','stop','up','seed','index-status','rebuild','simulate-outage','restore-model','export','train','train-catboost','evaluate','report','promote','rollback')][string]$Action='check',
     [ValidateSet('qa30','base30')][string]$Target='qa30',
     [ValidateSet('S')][string]$Dataset='S',
     [ValidatePattern('^[0-9a-f]{32}$')][string]$RunId,
@@ -239,6 +239,15 @@ function Start-QaCandidate {
 }
 
 if ($DefinitionOnly) { return }
+if ($Action -eq 'verify') {
+    if ($Target -ne 'qa30') { throw 'Проверка доступна только на стенде' }
+    Push-Location $root
+    try {
+        Test-QaProject qa30
+        & "$root/tests/quality/verify.ps1"
+    } finally { Pop-Location }
+    return
+}
 if ($Action -eq 'verify-recovery') {
     if ($Target -ne 'qa30') { throw 'Проверка восстановления доступна только на стенде' }
     & "$root/tests/intelligence/recovery.ps1"
@@ -309,6 +318,7 @@ try {
                 python -B -m intelligence.evaluate evaluate $RunId
             } else {
                 python -B -m intelligence.evaluate report $RunId
+                python -B tests/quality/evidence.py $RunId
             }
         }
         { $_ -in 'promote','rollback' } {
