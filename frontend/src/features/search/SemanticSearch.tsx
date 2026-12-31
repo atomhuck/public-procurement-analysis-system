@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { api, money, date, type Position, type Filters, type CatalogResult } from '../../api/client'
+import { api, money, date, useApi, type Profile, type Position, type Filters, type CatalogResult } from '../../api/client'
 import { fields, draftFrom } from '../../api/catalogFilters'
 import { Profiles } from '../../components/CatalogFilters'
 import { SearchStatus, type Coverage } from './SearchStatus'
@@ -8,7 +8,7 @@ import { ScoreBreakdown, type Factor } from './ScoreBreakdown'
 import { FeedbackControls } from './FeedbackControls'
 import type { Feedback } from './useFeedback'
 import { ReviewQueue, type ReviewQuery } from './ReviewQueue'
-import { ModelStatus, type ModelVersions } from './ModelStatus'
+import { BoostFeatures, boosted, CoverageLine, ModelStatus, ProfileMethod, type ModelVersions } from './ModelStatus'
 import { ComparisonPanel, type Comparison } from './ComparisonPanel'
 import './search.css'
 
@@ -17,11 +17,12 @@ const hard = ['planYear', 'year', 'minAmount', 'maxAmount', 'customerId', 'okpdP
 type Mode = 'semantic' | 'hybrid'
 type Request = { mode: Mode; query: string; profile?: string; filters: Filters; page: number; snapshot?: string }
 type Hit = {
-  key: string; rank: number; score: number; position: Position & { fetched: string; detected?: string }
+  key: string; rank: number; score: number | null; position: Position & { fetched: string; detected?: string }
+  features?: (number|string)[]
   factors: Factor[]; feedback: Feedback | null; contextToken: string | null
 }
 type Result = {
-  page: number; items: Hit[]; hasNext: boolean; snapshot: string; effectiveMode: string
+  page: number; items: Hit[]; hasNext: boolean; snapshot: string; effectiveMode: string; configuredMethod: string
   capabilities: { feedback: boolean }
   versions: ModelVersions & { encoder: string }; fallbackReason: string | null
   summary: CatalogResult['summary']; coverage: Coverage; warnings: string[]
@@ -66,7 +67,8 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
   const [selected, select] = useState(saved?.selected)
   const [error, fail] = useState<{ message: string; retry?: Request; conflict?: boolean }>()
   const [reviews, review] = useState<ReviewQuery>()
-  const [comparison, compare] = useState<Comparison>()
+  const [comparison, compare] = useState<Comparison & { profile?: string }>()
+  const profiles = useApi<Profile[]>(mode === 'hybrid' ? '/profiles' : '')
   const [busy, wait] = useState(false)
   const pending = useRef<AbortController | null>(null)
   useEffect(() => {
@@ -109,7 +111,7 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
     try {
       const data = await api<Comparison>('/search/compare', 'POST',
         { query, profile, filters, mode, baseline }, {}, job.signal)
-      if (!job.signal.aborted) compare(data)
+      if (!job.signal.aborted) compare({ ...data, profile })
     } catch (e) {
       if (!job.signal.aborted) fail({ message: (e as Error).message })
     } finally {
@@ -136,6 +138,8 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
   const set = (key: string, value: string) => change({ ...draft, filters: { ...draft.filters, [key]: value } })
   const retry = error?.retry
   const { result, request } = view ?? {}
+  const ranked = boosted(result?.effectiveMode)
+  const profileName = (id?: string) => profiles.data?.find(p => p.id === id)?.name ?? id
   return (
     <section className="semantic">
       <h1>{mode === 'hybrid' ? 'Поиск по профилю' : 'Поиск по смыслу'}</h1>
@@ -155,7 +159,10 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
         </div>
         {mode === 'hybrid' && <div className="profileChoice">
           <Profiles value={draft.filters.profile || ''} change={v => set('profile', v)} />
-          <p>Направление влияет на баллы. Позиции без совпадений остаются в списке. Предпочтения ОКПД2 учебные.</p>
+          <div>
+            <ProfileMethod profile={draft.filters.profile} />
+            Направление влияет на порядок. Позиции без совпадений остаются в списке. Предпочтения ОКПД2 учебные.
+          </div>
         </div>}
         <details>
           <summary>Условия отбора · {hard.filter(k => draft.filters[k]).length}</summary>
@@ -181,31 +188,37 @@ export function SemanticSearch({ rules, mode }: { rules: () => void; mode: Mode 
       </div>}
       {reviews && <ReviewQueue request={reviews}
         close={() => review(undefined)} />}
-      {comparison && <ComparisonPanel data={comparison} close={() => compare(undefined)} />}
+      {comparison && <ComparisonPanel data={comparison} profileName={profileName(comparison.profile)} close={() => compare(undefined)} />}
       {!comparison && !reviews && result && request && <>
         <h2>{error ? 'Предыдущая выдача' : 'Результаты'} · «{request.query}»</h2>
         <div className="caption">{Object.entries(request.filters).map(([k,v]) => fields[k] + ' · ' + v).join('　')}</div>
         {result.warnings.map(w => <p className="notice" key={w}>{w}</p>)}
         <section className="panel" aria-label="Сводка по отбору">
-          <strong>Доступно {result.coverage.indexed} из {result.coverage.eligible} · Заказчиков {result.summary.customers}</strong>
+          <CoverageLine coverage={result.coverage} />
+          <strong>Заказчиков {result.summary.customers}</strong>
           <div>Финансирование · {result.summary.positions === result.summary.missing ? 'Не указано' : money(result.summary.total)}
             {' · '}Без суммы {result.summary.missing}</div>
-          <div className="caption">{result.effectiveMode} · {mode === 'semantic'
-            ? 'Баллы показывают сходство названий. Чем больше балл, тем ближе смысл.'
+          <div className="caption">{ranked ? 'CatBoost определяет место позиции по признакам закупки.' : mode === 'semantic'
+            ? 'M2 · Баллы показывают сходство названий. Чем больше балл, тем ближе смысл.'
             : 'Баллы учитывают смысл, слова и доступные признаки профиля. Это не вероятность.'}</div>
           {mode === 'hybrid' && <ModelStatus method={result.effectiveMode}
+            profileName={profileName(request.profile)} configured={result.configuredMethod}
             fallback={result.fallbackReason} versions={result.versions} />}
         </section>
         {!result.items.length && <p>{result.coverage.eligible ? 'Ожидаем индексацию позиций.' : 'По этим условиям позиций нет.'}</p>}
         <div className="table">
-          {result.items.map(({ key, position: p, rank, score, factors, contextToken, feedback }) =>
+          {result.items.map(({ key, position: p, rank, score, factors, features, contextToken, feedback }) =>
             <article key={key} className="hit">
-              <div className="line"><span>№ {rank} · {p.customerName}</span><b className="score">{score} / 100</b></div>
+              <div className="line">
+                <span><strong>{ranked ? 'Место ' : '№ '}{rank}</strong> · {p.customerName}</span>
+                {!ranked && score != null && <b className="score">{score} / 100</b>}
+              </div>
               <button aria-expanded={key === selected} onClick={() => select(key)}>{p.title}</button>
               <div>Год плана · {p.planYear}　 Год позиции · {p.plannedYear ?? 'Не указан'}　 {money(p.amount)}</div>
               {key === selected && <div className="detail">
                 <h3>Почему в выдаче</h3>
-                <ScoreBreakdown title={p.title} factors={factors} />
+                <ScoreBreakdown title={p.title} factors={factors} ranked={ranked} />
+                {ranked && <BoostFeatures method={result.effectiveMode} values={features} />}
                 <p className="caption">Версия E5 · {result.versions.encoder.slice(0,12)}</p>
                 {result.capabilities.feedback && feedback && contextToken &&
                   <FeedbackControls key={contextToken} id={p.id} feedback={feedback} token={contextToken}

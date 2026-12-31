@@ -1,7 +1,17 @@
 import { useState } from 'react'
+import { CoverageLine, ModelStatus, type ModelVersions } from './ModelStatus'
+import type { Coverage } from './SearchStatus'
 
 type Item = { key: string; title: string }
-export type Comparison = { methods: Record<string, Item[]>; unavailable: string[] }
+export type Comparison = {
+  methods: Record<string, Item[]>
+  unavailable: string[]
+  coverage?: Coverage
+  configuredMethod?: string
+  effectiveMode?: string
+  fallbackReason?: string | null
+  versions?: ModelVersions
+}
 
 function blindOrder(items: Item[]) {
   const shuffled = [...items]
@@ -14,7 +24,7 @@ function blindOrder(items: Item[]) {
   return shuffled
 }
 
-export function ComparisonPanel({ data, close }: { data: Comparison; close: () => void }) {
+export function ComparisonPanel({ data, close, profileName }: { data: Comparison; close: () => void; profileName?: string }) {
   const [help, explain] = useState(false)
   const [blind, hide] = useState(false)
   const methods = Object.keys(data.methods)
@@ -46,7 +56,12 @@ export function ComparisonPanel({ data, close }: { data: Comparison; close: () =
       <section aria-label="Сравнение мест">
         <h2>Сравнение мест</h2>
         <p>Показаны первые десять позиций каждого режима по одному запросу.
-          «Не найдено» означает отсутствие в первой десятке.</p>
+          «Не найдено» означает отсутствие в первой десятке. Шкалы методов различаются.
+          Один запрос не заменяет проверку качества на независимых данных.</p>
+        {data.coverage && <CoverageLine coverage={data.coverage} />}
+        {data.effectiveMode && data.versions && <ModelStatus method={data.effectiveMode}
+          configured={data.configuredMethod} versions={data.versions}
+          profileName={profileName} fallback={data.fallbackReason ?? null} />}
         {data.unavailable.map(m => <p className="notice" key={m}>
           {m === 'M1' ? 'Для сравнения с правилами выберите профиль или задайте обязательные слова.' : m + ' недоступен'}
         </p>)}

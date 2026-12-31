@@ -69,7 +69,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
         if (width < 1024) {
           const menu = page.getByRole('button', { name: 'Меню' })
           await menu.click()
-          await expect(page.locator('dialog nav a')).toHaveCount(7)
+          await expect(page.locator('dialog nav a')).toHaveCount(9)
           await bounds(page, width + '-menu')
           await page.keyboard.press('Escape')
           await expect(menu).toBeFocused()

@@ -4,7 +4,7 @@ test('Повтор чтения без сброса адреса и переза
     times: 1,
   })
   await page.goto('/?year=2027')
-  await expect(page.locator('nav a')).toHaveCount(7)
+  await expect(page.locator('nav a')).toHaveCount(9)
   await page.evaluate(() => (document.body.dataset.keep = 'yes'))
   await page.getByText('Повторить', { exact: true }).click()
   await expect(page.locator('.metrics')).toBeVisible()

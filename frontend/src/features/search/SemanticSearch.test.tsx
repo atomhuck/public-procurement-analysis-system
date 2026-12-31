@@ -334,3 +334,32 @@ test('отмена сравнения отбрасывает запоздалы�
     expect(screen.queryByRole('region', { name: 'Сравнение мест' })).toBeNull()
   }
 })
+
+test.each(['M5','M6'])('%s показывает место, признаки и версию без баллов и мнимых вкладов', async method => {
+  const versions = { ...result.versions, scoring:method, candidateId:'model123', preferences:'synthetic-1' }
+  const features = [.8,.4,.6,1,1,1,1,0,1,2026,0,0,1,'71']
+  if (method === 'M6') features.push(.6,-.4)
+  const factors = [{ code:'L', applicable:true, explanation:'Совпадающие слова', contribution:null,
+    fragments:[{ start:0,end:13,text:title.slice(0,13) }] }]
+  post.mockResolvedValueOnce(Response.json({ ...result, effectiveMode:method, configuredMethod:method, versions,
+    items:[{ ...result.items[0], score:null, factors, features }] }))
+  show('?profile=schemes')
+  click('По профилю')
+  click('Пример запроса')
+  click('Найти')
+  const status = await screen.findByRole('region',{name:'Метод ранжирования'})
+  expect(status.textContent).toContain(method)
+  expect(status.textContent).toContain('model123')
+  expect(screen.getByText('Место 1')).toBeTruthy()
+  expect(screen.queryByText(/\/ 100/)).toBeNull()
+  expect(screen.queryByRole('meter')).toBeNull()
+  expect(document.querySelector('mark')?.textContent).toBe(title.slice(0,13))
+  expect(screen.getByText(/Сумма отсутствует/)).toBeTruthy()
+  expect(screen.queryByText(/Сходство с подходящими/)!==null).toBe(method === 'M6')
+  post.mockResolvedValueOnce(Response.json({ ...result, effectiveMode:'M3', configuredMethod:method,
+    fallbackReason:'model_unavailable', versions:{ ...versions, scoring:'hybrid-1',candidateId:null } }))
+  click('Найти')
+  await screen.findByText(/Обученная версия недоступна/)
+  expect(screen.getByText(/84 \/ 100/)).toBeTruthy()
+  expect(status.textContent).not.toContain('model123')
+})

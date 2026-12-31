@@ -19,6 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnerApprovalTest {
+    @org.junit.jupiter.api.Test void directModelsLink() throws Exception {
+        MockMvcBuilders.standaloneSetup(new SpaController()).build()
+                .perform(get("/models")).andExpect(forwardedUrl("/index.html"));
+    }
+
     @Test void ownerOnlyWithFreshSession(@TempDir Path temp) throws Exception {
         Path path=temp.resolve("owner");
         var now=Instant.parse("2026-01-01T00:00:00Z");

@@ -22,18 +22,20 @@ function highlight(title: string, parts: Fragment[]) {
   return [...chunks, title.slice(cursor)]
 }
 
-export function ScoreBreakdown({ title, factors }: { title: string; factors: Factor[] }) {
+export function ScoreBreakdown({ title, factors, ranked }: { title: string; factors: Factor[]; ranked?: boolean }) {
   const active = factors.filter(f => f.applicable)
   const skipped = factors.filter(f => !f.applicable)
   const fragments = active.flatMap(f => f.fragments)
   return (
-    <section className="breakdown" aria-label="Вклад факторов">
+    <section className="breakdown" aria-label={ranked ? 'Признаки модели' : 'Вклад факторов'}>
       {!!fragments.length && <p>{highlight(title, fragments)}</p>}
       {active.map(f => (
         <div key={f.code} className="factor">
           <span>{f.explanation}{f.actualCode && ' · ' + f.actualCode}</span>
-          <strong>{f.contribution}</strong>
-          <meter min="0" max="100" value={f.contribution ?? 0} aria-label={f.code} />
+          {!ranked && f.contribution != null && <>
+            <strong>{f.contribution}</strong>
+            <meter min="0" max="100" value={f.contribution} aria-label={f.code} />
+          </>}
         </div>
       ))}
       {!!skipped.length && <details>

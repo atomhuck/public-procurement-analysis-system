@@ -16,6 +16,8 @@
 }
 .semantic summary {
   cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
   padding: 10px 0;
   color: var(--teal);
 }
@@ -29,6 +31,8 @@
   padding: 6px 0;
   color: var(--teal);
   overflow-wrap: anywhere;
+  min-height: 44px;
+  min-width: 44px;
 }
 .semantic .detail {
   padding: 14px;

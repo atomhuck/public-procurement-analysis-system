@@ -7,6 +7,7 @@ import { useUnread } from '../api/useUnread'
 
 const menu = [
   ['/', 'catalog', 'Каталог'],
+  ['/models', 'models', 'Модели'],
   ['/customers', 'customers', 'Заказчики'],
   ['/changes', 'changes', 'Изменения'],
   ['/favorites', 'bookmark', 'Избранное'],

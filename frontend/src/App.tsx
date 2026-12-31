@@ -14,6 +14,7 @@ import Subscriptions from './pages/Subscriptions'
 import Notifications, { MessageCard } from './pages/Notifications'
 import Quarantine from './pages/Quarantine'
 import Imports, { ImportCard } from './pages/Imports'
+import ModelsPage from './features/models/ModelsPage'
 
 import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom'
 export function Title({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -49,6 +50,7 @@ export default function App() {
     <Shell>
       <Routes>
         <Route path="/" element={<Catalog />} />
+        <Route path="/models" element={<ModelsPage />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/customers/:id" element={<Customer />} />
         <Route path="/positions/:id" element={<Position />} />
