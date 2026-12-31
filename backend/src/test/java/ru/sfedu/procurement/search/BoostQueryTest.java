@@ -91,7 +91,18 @@ class BoostQueryTest {
         var next=body.deepCopy().put("page",2).put("snapshot",result.get("snapshot").asText());
         assertEquals(26,JSON.valueToTree(service.search(next)).at("/items/0/rank").asInt());
         assertThrows(SearchFault.class,()->service.search(next.put("snapshot","0".repeat(64))));
-        var plan=query.prepare(repo.validate(body),SemanticSearchTest.FP,vector,null);
+        // Если резервный порядок уже исчерпал бюджет, не читаем матрицу для всех позиций.
+        var late=spy(query);
+        var expired=late.prepare(repo.validate(body),SemanticSearchTest.FP,vector,null,System.nanoTime()-1);
+        verify(late,never()).features(any(),any(),any(),any());
+        assertNull(expired.bundle());
+        assertTrue(expired.inputs().isEmpty());
+        var fallback=late.finish(expired,null);
+        assertEquals("M3",fallback.get("effectiveMode"));
+        assertEquals("model_unavailable",fallback.get("fallbackReason"));
+        assertEquals(25,((List<?>)fallback.get("items")).size());
+        var plan=query.prepare(repo.validate(body),SemanticSearchTest.FP,vector,null,
+                System.nanoTime()+2_000_000_000L);
         assertEquals("M3",query.finish(plan,List.of()).get("effectiveMode"));
         doThrow(new IllegalStateException()).when(ranking).rank(any(),anyList(),anyLong());
         assertEquals("M3",service.search(body).get("effectiveMode"));

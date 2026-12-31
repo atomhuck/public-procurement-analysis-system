@@ -33,7 +33,7 @@ public class BoostQuery {
     public record Plan(SearchQuery q,UUID release,long revision,ModelRegistry.Bundle bundle,
                        List<BoostRanking.Row> inputs,Map<String,Object> fallback,Map<String,Object> comparison) {}
 
-    public Plan prepare(SearchQuery q,String fingerprint,float[] vector,Map<String,String> baseline) {
+    public Plan prepare(SearchQuery q,String fingerprint,float[] vector,Map<String,String> baseline,long deadline) {
         var pointer=db.queryForList("""
                 select c.id,c.release_id,a.revision,c.method from model_activation a
                 join model_candidate c on c.id=a.candidate_id and c.profile=a.profile
@@ -53,6 +53,10 @@ public class BoostQuery {
         } catch (org.springframework.web.server.ResponseStatusException unavailable) {
             return new Plan(q,release,revision,null,List.of(),fallback,comparison);
         }
+        // M3 уже рассчитана на том же снимке. После истечения срока её возвращаем
+        // целиком, не читая все признаки и не занимая службу прогноза.
+        if (deadline-System.nanoTime()<=0)
+            return new Plan(q,release,revision,null,List.of(),fallback,comparison);
         var rows=features(q,release,bundle,vector);
         long count=((Number)((Map<?,?>)fallback.get("coverage")).get("indexed")).longValue();
         return new Plan(q,release,revision,count==rows.size()?bundle:null,rows,fallback,comparison);

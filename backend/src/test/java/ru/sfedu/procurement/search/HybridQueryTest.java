@@ -69,6 +69,20 @@ class HybridQueryTest {
         assertEquals(71,plain.at("/items/0/score").asInt());
         assertFalse(plain.at("/items/0/factors/2/applicable").asBoolean());
         assertEquals("no_profile",plain.path("fallbackReason").asText());
+        // Короткий и обычный пути считают разные слова, а не число вхождений.
+        // Подстрока не равна слову, подчёркивание и дефис разделяют слова.
+        for (String phrase:List.of("СХЕМА_схема-теплоснабжения", "схема схема",
+                "схема теп", "схема теп лишнее", "теплоснабжения.+*")) {
+            request.put("query",phrase);
+            var items=JSON.valueToTree(service.search(request)).path("items");
+            var first=items.get(0);
+            int matches=phrase.startsWith("СХЕМА") ? 2 : 1;
+            assertEquals(matches,first.at("/factors/1/fragments").size());
+            // При равном балле ИКЗ с ведущими нулями идёт раньше 36 единиц.
+            assertEquals("27",first.at("/position/id").asText());
+            assertEquals("1",items.at("/1/position/id").asText());
+            assertEquals(first.path("score"),items.at("/1/score"));
+        }
         request.put("query","И в").put("profile","geo");
         var withoutWords = JSON.valueToTree(service.search(request));
         assertFalse(withoutWords.at("/items/0/factors/1/applicable").asBoolean());

@@ -289,12 +289,12 @@ def plans(uid, vector):
     join = f"""from allowed a join search_work w on w.position_id=a.id and w.release_id='{uid}' and w.state='done'
         join semantic.embedding e using(release_id,position_id)"""
     semantic = f"greatest(0,least(1,1-(e.embedding <=> '{vector}'::vector)/2))"
-    signals = """, (select count(distinct token)::numeric/2 from regexp_split_to_table(a.folded,'[^[:alnum:]]+')
-                    token where token in ('работы','теплоснабжение')) as l,
+    signals = """, ((a.folded ~ '(^|[^[:alnum:]])работы($|[^[:alnum:]])')::int
+                 + (a.folded ~ '(^|[^[:alnum:]])теплоснабжение($|[^[:alnum:]])')::int)::numeric/2 as l,
         (a.folded ~ 'схем|программ[а-я]* комплексного развития'
             and a.title ~ '(?i)теплоснабж|водоснабж|водоотвед|коммунальн')::int as d,
-        (exists(select from position_code c where c.position_id=a.id
-            and (c.code='71.12' or starts_with(c.code,'71.12.'))))::int as o"""
+        (a.id in (select c.position_id from position_code c, unnest(string_to_array('71.12',' ')) prefix
+                  where c.code=prefix or starts_with(c.code,prefix||'.')))::int as o"""
     ordering = 'plan_number collate "C",version,ikz collate "C"'
     for mode, extra, score in (("M2", "", "round(100*s,6)"),
                                ("M3", signals, "round(100*(45*s+20*l+15*d+10*o)/90,6)")):

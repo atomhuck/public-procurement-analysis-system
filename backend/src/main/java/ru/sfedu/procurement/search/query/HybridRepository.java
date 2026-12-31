@@ -24,12 +24,26 @@ public final class HybridRepository {
     public String signals(Map<String,Object> bind) {
         String lexical="null::numeric", dictionary="null::numeric", preference="null::numeric";
         if (!words.isEmpty()) {
-            bind.put("tokens",words);
             bind.put("wordCount",words.size());
-            lexical="""
-                (select count(distinct token)::numeric / :wordCount
-                 from regexp_split_to_table(a.folded,'[^[:alnum:]]+') token where token in (:tokens))
-                """;
+            if (words.size()<=2) {
+                // Проверяем каждое уникальное слово один раз. Границы совпадают
+                // с разделителем ниже, в том числе у дефиса и подчёркивания.
+                // FactorExtractor оставляет только буквы и цифры. Значения идут через JDBC.
+                var hits=new StringJoiner("+","(",")::numeric / :wordCount");
+                int i=0;
+                for (String word:words) {
+                    String name="term"+i++;
+                    bind.put(name,"(^|[^[:alnum:]])"+word+"($|[^[:alnum:]])");
+                    hits.add("(a.folded ~ :"+name+")::int");
+                }
+                lexical=hits.toString();
+            } else {
+                bind.put("tokens",words);
+                lexical="""
+                    (select count(distinct token)::numeric / :wordCount
+                     from regexp_split_to_table(a.folded,'[^[:alnum:]]+') token where token in (:tokens))
+                    """;
+            }
         }
         if (rule!=null) {
             bind.put("pattern",rule.pattern());
@@ -40,8 +54,8 @@ public final class HybridRepository {
         if (!prefixes.isEmpty()) {
             bind.put("preferred",String.join(" ",prefixes));
             preference="""
-                (exists(select from position_code c, unnest(string_to_array(:preferred,' ')) prefix
-                  where c.position_id=a.id and (c.code=prefix or starts_with(c.code,prefix||'.'))))::int
+                (a.id in (select c.position_id from position_code c, unnest(string_to_array(:preferred,' ')) prefix
+                  where c.code=prefix or starts_with(c.code,prefix||'.')))::int
                 """;
         }
         return ", "+lexical+" as l, "+dictionary+" as d, "+preference+" as o ";

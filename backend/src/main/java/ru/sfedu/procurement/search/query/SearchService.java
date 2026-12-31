@@ -94,7 +94,7 @@ public class SearchService {
 
     private Map<String,Object> boost(SearchQuery q,float[] vector,Map<String,String> baseline,long deadline) {
         if (boost==null) return null;
-        var plan=boost.prepare(q,encoder.fingerprint(),vector,baseline);
+        var plan=boost.prepare(q,encoder.fingerprint(),vector,baseline,deadline);
         if (plan==null) return null;
         java.util.List<BoostRanking.Row> rows=null;
         if (plan.bundle()!=null) {
