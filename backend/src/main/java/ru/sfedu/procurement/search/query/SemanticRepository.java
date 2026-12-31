@@ -162,6 +162,10 @@ public class SemanticRepository {
         bind.put("vector",Arrays.toString(vector));
         bind.put("offset",Rows.offset(q.page()));
         if (bind.containsKey("code")) db.execute("set local plan_cache_mode = force_custom_plan");
+        // При полном сканировании L PostgreSQL иначе разбивает хеш векторов на дисковые
+        // партии. Бюджет на один узел плана действует только в транзакции чтения.
+        db.execute("set local work_mem = '24MB'");
+        db.execute("set local jit = off");
         // Сводка и отпечаток связаны с той же полной сортировкой. Размножение строк
         // через коды и платежи исключено. Все дополнительные поля читаем только для страницы.
         var hybrid = q.mode().equals("hybrid") ? new HybridRepository(extractor,q) : null;

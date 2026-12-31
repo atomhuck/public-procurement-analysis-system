@@ -63,6 +63,15 @@ public final class ExportCommand {
             var names=new ArrayList<String>();
             for(int j=i;j<Math.min(i+8,rows.size());j++) names.add(rows.get(j).required("title").asText());
             var vectors=encoder.passages(names);
+            // Используем оператор установленной версии pgvector, как в каталоге.
+            // Даже небольшая разница накопления скалярного произведения меняет соседние места.
+            var similarities=db.queryForList("""
+                    select greatest(0,least(1,1-(p.v::vector <=> q.v::vector)/2))
+                    from jsonb_array_elements_text(?::jsonb) with ordinality p(v,i)
+                    cross join jsonb_array_elements_text(?::jsonb) with ordinality q(v,i)
+                    order by p.i,q.i
+                    """,Double.class,JSON.writeValueAsString(vectors.stream().map(EncoderClient.Vector::values).toList()),
+                    JSON.writeValueAsString(queries.values())).iterator();
             for (int j=0;j<names.size();j++) {
                 var source=rows.get(i+j);
                 var vector=vectors.get(j).values();
@@ -73,7 +82,7 @@ public final class ExportCommand {
                 source.required("codes").forEach(code->codes.add(code.asText()));
                 for (String profile:queries.keySet()) {
                     var parts=extractor.extract(terms.get(profile),profile,names.get(j),codes);
-                    signals.set(profile,BenchmarkService.features(source,codes,parts,vector,queries.get(profile)));
+                    signals.set(profile,BenchmarkService.features(source,codes,parts,similarities.next()));
                 }
             }
         }

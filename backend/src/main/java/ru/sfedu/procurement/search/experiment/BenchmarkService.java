@@ -35,8 +35,7 @@ public final class BenchmarkService {
     }
 
     public static ObjectNode features(JsonNode source,List<String> codes,FactorExtractor.Parts parts,
-                                      float[] vector,float[] query) {
-        double s=(1+dot(vector,query))/2;
+                                      double s) {
         var l=parts.lexical();
         var d=parts.dictionary();
         var o=parts.preference();

@@ -16,14 +16,14 @@ class BenchmarkTest {
         var parts=extractor.extract(Set.of("схема","новая"),"schemes","Схема теплоснабжения",codes);
         var a=new float[]{1,0};
         var b=new float[]{0,1};
-        var row=BenchmarkService.features(source,codes,parts,a,a);
+        var row=BenchmarkService.features(source,codes,parts,1.);
         assertEquals(14,row.get("columns").size());
         assertEquals("[1.0,0.5,1.0,0.0,1,1,1,0,0,2026,0,0,1,\"71\"]",row.get("columns").toString());
         assertEquals(55.555556,row.get("withoutSemantic").asDouble());
         assertTrue(row.get("ruleMatch").asBoolean());
         var empty=extractor.extract(Set.of(),"","Тест",List.of());
-        assertTrue(BenchmarkService.features(source,List.of(),empty,a,b).path("withoutSemantic").isNull());
-        assertEquals("__MULTIPLE__",BenchmarkService.features(source,List.of("01","02"),empty,a,b)
+        assertTrue(BenchmarkService.features(source,List.of(),empty,.5).path("withoutSemantic").isNull());
+        assertEquals("__MULTIPLE__",BenchmarkService.features(source,List.of("01","02"),empty,.5)
                 .at("/columns/13").asText());
         assertEquals(52.5,BenchmarkService.learned(50,.1,a,a,b).doubleValue());
         assertThrows(IllegalArgumentException.class,()->BenchmarkService.learned(50,.1,a,a,new float[2]));

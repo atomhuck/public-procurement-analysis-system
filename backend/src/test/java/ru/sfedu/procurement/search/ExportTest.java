@@ -15,6 +15,7 @@ class ExportTest {
         assertThrows(IllegalStateException.class,()->ExportCommand.run(Map.of()));
         assertThrows(IllegalStateException.class,()->ReleaseCommand.preview(Map.of()));
         var pg=new VectorDatabase();
+        pg.install();
         pg.admin.execute("""
                 create schema demo_guard;
                 create table demo_guard.marker(name text);
@@ -31,7 +32,9 @@ class ExportTest {
                 +"update search_release set state='active'");
         when(client.fingerprint()).thenReturn(SemanticSearchTest.FP);
         float[] vector=Arrays.copyOf(new float[]{1},384);
-        when(client.query(anyString())).thenReturn(vector);
+        var oblique=new float[384];
+        for (int i=0;i<384;i++) oblique[i]=(float)Math.sin(i+.4);
+        when(client.query(anyString())).thenAnswer(call->"Контроль".equals(call.getArgument(0))?oblique:vector);
         when(client.passages(anyList())).thenAnswer(call->{
             assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
             return Collections.nCopies(((List<?>)call.getArgument(0)).size(),new EncoderClient.Vector(vector,5,false));
@@ -42,6 +45,7 @@ class ExportTest {
         assertThrows(IllegalArgumentException.class,()->ExportCommand.export(pg.app,client,folder,"test"));
         var queries=input.put("origin","synthetic").putObject("queries");
         for (String id:List.of("eco","schemes","geo","gis","design")) queries.put(id,"Схема");
+        queries.put("geo","Контроль");
         var rows=input.putArray("positions");
         for(int i=0;i<9;i++) rows.addObject().put("key","k"+i).put("title","Схема теплоснабжения")
                 .putArray("codes").add("71.12.1");
@@ -53,6 +57,9 @@ class ExportTest {
         assertEquals(9,result.path("positions").size());
         assertEquals(100,result.at("/positions/8/profiles/schemes/baseline").asInt());
         assertTrue(result.at("/positions/0/profiles/geo/o").isNull());
+        double expected=pg.app.queryForObject("select 1-(?::vector <=> ?::vector)/2",Double.class,
+                Arrays.toString(vector),Arrays.toString(oblique));
+        assertEquals(expected,result.at("/positions/8/profiles/geo/s").doubleValue());
         verify(client,times(2)).passages(anyList());
     }
 }
