@@ -11,6 +11,19 @@ from tests.intelligence import load,trial
 from tests.quality.assemble import assemble
 
 
+def browser(folder, method, candidate):
+    """M1 измеряет также журнал J. Устаревшие флаги сокращённого прогона исключаем."""
+    env = dict(os.environ, PILOT_PORT="18303", QA_METHOD=method, QA_CANDIDATE=candidate)
+    for key in ("QA_CATALOG", "QA_JOURNAL", "QA_BASE"):
+        env.pop(key, None)
+    title = "Измерения L и J" if method == "M1" else "Полная выдача"
+    with (folder/(method+".log")).open("xb") as log:
+        return subprocess.run(["node", "node_modules/@playwright/test/cli.js", "test",
+                               "tests/performance30.spec.ts", "-g", title, "--workers=1",
+                               "--output="+str(folder/method)], cwd=load.ROOT/"frontend",
+                              stdout=log, stderr=subprocess.STDOUT, env=env).returncode
+
+
 def timing(identifier,run,methods):
     db=load.database(identifier)
     if load.status(identifier)["indexed"]!=100000:
@@ -42,14 +55,8 @@ def timing(identifier,run,methods):
                 candidate,report=trial.stage(run,method,revision,lambda sql:load.trial(identifier,sql))
                 revision=trial.switch(call,revision,"activate",candidate,report)
             print(method,folder,flush=True)
-            env=dict(os.environ,PILOT_PORT="18303",QA_METHOD=method,QA_CANDIDATE=candidate)
             try:
-                with (folder/(method+".log")).open("xb") as log:
-                    result=subprocess.run(["node","node_modules/@playwright/test/cli.js","test",
-                        "tests/performance30.spec.ts","-g","Полная выдача","--workers=1",
-                        "--output="+str(folder/method)],cwd=load.ROOT/"frontend",
-                        stdout=log,stderr=subprocess.STDOUT,env=env)
-                if result.returncode:
+                if browser(folder, method, candidate):
                     failed.append(method)
             finally:
                 if candidate:
@@ -62,7 +69,8 @@ def timing(identifier,run,methods):
 
 
 if __name__=="__main__":
-    methods=sys.argv[3:] or ["M2","M3","M4","M5","M6"]
-    if not set(methods)<=set("M2 M3 M4 M5 M6".split()):
+    available = ["M1", "M2", "M3", "M4", "M5", "M6"]
+    methods = sys.argv[3:] or available
+    if not set(methods) <= set(available) or len(methods) != len(set(methods)):
         raise ValueError("Метод")
     timing(UUID(sys.argv[1]).hex,UUID(sys.argv[2]).hex,methods)
