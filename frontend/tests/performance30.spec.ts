@@ -101,18 +101,28 @@ test('Полная выдача L', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1366, height: 900 })
   await page.route('**/*', route =>
     new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort())
-  await page.goto('/?profile=schemes')
+  const profile = process.env.QA_PROFILE ?? 'schemes'
+  const prompts: Record<string, [string, string]> = {
+    schemes: ['Работы теплоснабжение', 'Обновление схемы теплоснабжения муниципального района и электронной модели'],
+    geo: ['Геодезические работы', 'Топографическая съёмка для реконструкции сетей водоснабжения'],
+    gis: ['Обновление геопортала', 'Сопровождение муниципальной геоинформационной системы водоканала'],
+    eco: ['Экологический мониторинг', 'Оценка воздействия строительства водовода на окружающую среду'],
+    design: ['Проектирование водовода', 'Инженерные изыскания для реконструкции сетей водоснабжения'],
+  }
+  expect(Object.keys(prompts)).toContain(profile)
+  await page.goto('/?profile=' + profile)
   const semantic = method === 'M2'
   await page.getByRole('button', { name: semantic ? 'По смыслу' : 'По профилю', exact: true }).click()
   const run = page.getByRole('button', { name: 'Найти', exact: true })
   const times = []
   for (let i = -1; i < 20; i++) {
-    await page.locator('.semantic input[type=search]').fill(
-      i % 2 ? 'Работы теплоснабжение' : 'Обновление схемы теплоснабжения муниципального района и электронной модели')
+    const query = prompts[profile][i % 2 ? 0 : 1]
+    await page.locator('.semantic input[type=search]').fill(query)
     const reply = page.waitForResponse(r => r.url().endsWith('/api/v1/search'))
     const start = performance.now()
     await run.click()
     const response = await reply
+    expect(response.request().postDataJSON()).toMatchObject({ profile, query })
     const data = await response.json()
     if (response.ok()) {
       await expect(page.locator('.hit')).toHaveCount(25)
@@ -122,13 +132,13 @@ test('Полная выдача L', async ({ page, baseURL }) => {
     const ms = Math.round(performance.now()-start)
     const good = response.ok() && data.effectiveMode === method && data.summary.positions === 100000 &&
       data.coverage.indexed === 100000 && (data.versions.candidateId ?? '') === (process.env.QA_CANDIDATE ?? '')
-    const item = { method, i, ms, httpMs:response.request().timing().responseEnd,
+    const item = { method, profile, i, ms, httpMs:response.request().timing().responseEnd,
       bytes:(await response.body()).length, actual:data.effectiveMode, status:response.status(),
       version:data.versions?.candidateId, reason:data.fallbackReason, good }
     console.log('ATTEMPT', JSON.stringify(item))
     if (i >= 0) times.push(item)
   }
   const success = times.filter(x => x.good && x.ms <= 2000).length
-  console.log('TIMING', JSON.stringify({method, success, ...measure(times.map(x => x.ms))}))
+  console.log('TIMING', JSON.stringify({method, profile, success, ...measure(times.map(x => x.ms))}))
   expect(success).toBeGreaterThanOrEqual(19)
 })

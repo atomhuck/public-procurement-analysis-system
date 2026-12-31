@@ -45,6 +45,7 @@ def test_catalog_runs_entire_matrix_without_old_environment(monkeypatch, tmp_pat
     def capture(args, *, cwd, stdout, stderr, env):
         assert args[args.index("-g")+1] == "Измерения L и J"
         assert env["PILOT_PORT"] == "18303" and env["QA_METHOD"] == "M1"
+        assert env["QA_PROFILE"] == "schemes"
         assert not {"QA_CATALOG", "QA_JOURNAL", "QA_BASE"}.intersection(env)
         stdout.write(b"output")
         return timing.subprocess.CompletedProcess(args, 0)

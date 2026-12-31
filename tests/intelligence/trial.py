@@ -11,7 +11,7 @@ import time
 from urllib.request import build_opener,HTTPCookieProcessor,ProxyHandler,Request
 from uuid import uuid4,UUID
 
-from intelligence.dataset import read,write
+from intelligence.dataset import TOPICS,read,write
 from tests.quality.assemble import assemble
 
 ROOT=Path("data/qa30")
@@ -43,10 +43,9 @@ def sql(command):
         "-v","ON_ERROR_STOP=1","-U","postgres","-d","qa30_trial_"+TRIAL],input=query.encode()).decode().strip()
 
 
-def stage(run,method,revision,execute=sql):
+def stage(run,method,revision,execute=sql,*,profile="schemes"):
     from tests.intelligence.lifecycle import reference
-    item=reference(run,method)
-    profile="schemes"
+    item=reference(run,method,profile)
     candidate,report,run_id,dataset=map(str,[uuid4(),uuid4(),uuid4(),uuid4()])
     centers=read(ROOT/"runs"/run/"trained/m4.json")["package"]["models"][profile]
     manifest=item.manifest
@@ -130,8 +129,10 @@ def session(secret,base):
     return call
 
 
-def switch(call,revision,action,candidate=None,report=None):
-    url="/models/profiles/schemes/"
+def switch(call,revision,action,candidate=None,report=None,*,profile="schemes"):
+    if profile not in TOPICS:
+        raise ValueError("Неизвестный профиль")
+    url=f"/models/profiles/{profile}/"
     req=dict(action=action,candidateId=candidate,reportId=report)
     intent=call(url+"intents",req,revision)
     result=call(url+"confirm",{k:intent[k] for k in ("intentId","permission")},revision)
