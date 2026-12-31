@@ -68,8 +68,13 @@ public class ReleaseCommand {
                 join learning_dataset d on d.id=c.dataset_id and d.origin='expert'
                 join search_release r on r.id=c.release_id and r.state='active'
                 join experiment_report e on e.candidate_id=c.id and e.approved and e.digest=?
-                join semantic.centroids v on v.candidate_id=c.id
-                where c.id=? and c.profile=? and c.artifact_hash=? and c.method='M4'
+                left join semantic.centroids v on v.candidate_id=c.id
+                where c.id=? and c.profile=? and c.artifact_hash=?
+                 and (c.method='M4' and v.candidate_id is not null or
+                      (c.method='M5' or c.method='M6' and v.candidate_id is not null) and
+                      exists(select from model_bundle b join model_decision z on z.candidate_id=b.candidate_id
+                          where b.candidate_id=c.id and b.artifact_hash=c.artifact_hash
+                            and z.report_id=e.id and z.result='ready'))
                  and c.scoring='hybrid-1' and c.state=?
                  and (c.state='ready' or exists(select from activation_event a
                     where a.candidate_id=c.id and a.profile=c.profile and a.report_hash=e.digest))

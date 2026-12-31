@@ -94,6 +94,7 @@ public class SemanticRepository {
 
     /** Сравнение в одном снимке. Для M3 отключаем F только внутри этой транзакции. */
     public Map<String,Object> compare(SearchQuery q,Map<String,String> baseline,String fingerprint,float[] vector) {
+        var comparison=new LinkedHashMap<String,Object>();
         var methods=new LinkedHashMap<String,Object>();
         var missing=new TreeSet<String>();
         if (baseline.isEmpty()) missing.add("M1");
@@ -117,12 +118,20 @@ public class SemanticRepository {
                 String method=actual.get("effectiveMode").toString();
                 if (method.equals("M4")) methods.put("M3",top(find(query,fingerprint,vector,true,true)));
                 methods.put(method,top(actual));
+                describe(comparison,actual);
                 if (!method.equals(actual.get("configuredMethod"))) missing.add(actual.get("configuredMethod").toString());
             }
         } catch (SearchFault offline) {
             missing.addAll(List.of("M2","M3"));
         }
-        return Map.of("methods",methods,"unavailable",missing);
+        comparison.put("methods",methods);
+        comparison.put("unavailable",missing);
+        return comparison;
+    }
+
+    static void describe(Map<String,Object> comparison,Map<String,Object> actual) {
+        for (String key:List.of("coverage","effectiveMode","configuredMethod","versions","fallbackReason"))
+            comparison.put(key,actual.get(key));
     }
 
     static List<Map<String,String>> top(Map<String,Object> result) {

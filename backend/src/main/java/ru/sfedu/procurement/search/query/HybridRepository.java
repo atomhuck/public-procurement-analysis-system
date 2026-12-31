@@ -63,7 +63,7 @@ public final class HybridRepository {
         ((JsonNode)position.get("codes")).fieldNames().forEachRemaining(codes::add);
         var parts=extractor.extract(words,profile,(String)position.get("title"),codes);
         var score=HybridScore.calculate(semantic.doubleValue(),parts.lexical(),parts.dictionary(),parts.preference(),feedback,model.alpha());
-        if (exact.compareTo(score.exact())!=0) throw new IllegalStateException("Расхождение расчётов H0");
+        if (exact!=null && exact.compareTo(score.exact())!=0) throw new IllegalStateException("Расхождение расчётов H0");
         var pref=parts.code()==null ? (codes.isEmpty()?"Коды не указаны":"Предпочтительный код не найден")
                 :"Совпадение с учебным префиксом "+String.join(", ",extractor.prefixes(profile));
         var code=factor(score,"O",parts.preference()==null?"Нет предпочтений":pref,List.of(),extractor.version());
@@ -78,6 +78,7 @@ public final class HybridRepository {
                 code));
         if (model.active()) factors.add(factor(score,"F","Сходство с оценёнными работами по направлению",
                 List.of(),model.candidate().toString()));
+        if (exact==null) factors.forEach(item->item.put("contribution",null));
         return factors;
     }
 

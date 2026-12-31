@@ -8,6 +8,54 @@ import static ru.sfedu.procurement.search.experiment.ReportVerifier.*;
 import static ru.sfedu.procurement.search.ReportVerifierTest.*;
 
 class DecisionTest {
+    static com.fasterxml.jackson.databind.node.ObjectNode proof(String hash) {
+        var data=ru.sfedu.procurement.plans.PlanSnapshot.JSON.createObjectNode();
+        for(String name:List.of("C","M3","A"))
+            data.putObject(name).put("hash",name.equals("C")?hash:M3.hash()).put("ndcg",name.equals("C")?.8:.77)
+                    .put("recall",name.equals("C")?.7:.72);
+        data.put("revision",0).put("parity",true).put("independent",true).put("complete",true)
+                .put("positive",30).put("negative",30).put("customers",3);
+        data.putArray("groups").add("1").add("2").add("3").add("4").add("5");
+        data.putObject("performance").put("positions",100000).put("attempts",20).put("withinTwoSeconds",19);
+        return data;
+    }
+
+    @Test void recheckStoredMeasurements() {
+        var hash=M4.hash();
+        var data=proof(hash);
+        assertTrue(QualityGate.valid(data.toString(),hash,0));
+        assertFalse(QualityGate.valid("{}",hash,0));
+        assertFalse(QualityGate.valid(data.toString(),M3.hash(),0));
+        assertFalse(QualityGate.valid(data.toString(),hash,1));
+        for(String field:List.of("complete","parity","independent","customers","positive","negative","groups"))
+            assertFalse(QualityGate.valid(proof(hash).putNull(field).toString(),hash,0));
+        for(String field:List.of("positions","attempts","withinTwoSeconds")) {
+            var changed=proof(hash);
+            changed.withObject("/performance").put(field,1);
+            assertFalse(QualityGate.valid(changed.toString(),hash,0));
+        }
+        for(String field:List.of("hash","ndcg","recall")) {
+            var changed=proof(hash);
+            changed.withObject("/A").put(field,"bad");
+            assertFalse(QualityGate.valid(changed.toString(),hash,0));
+        }
+        for(double value:List.of(-.01,1.01,.81)) {
+            var changed=proof(hash);
+            changed.withObject("/A").put("ndcg",value);
+            assertFalse(QualityGate.valid(changed.toString(),hash,0));
+        }
+        for(String group:List.of("A","M3")) {
+            var changed=proof(hash);
+            changed.withObject("/"+group).put("recall",.73);
+            assertFalse(QualityGate.valid(changed.toString(),hash,0));
+        }
+        data.withObject("/performance").put("withinTwoSeconds",21);
+        assertFalse(QualityGate.valid(data.toString(),hash,0));
+        data=proof(hash);
+        data.withObject("/M3").put("ndcg",.771);
+        assertFalse(QualityGate.valid(data.toString(),hash,0));
+    }
+
     @Test void requireUnroundedQualityAndRuntime() {
         for(var candidate:List.of(M4,M5,M6)) {
             var r=run(M3,candidate,Map.of(candidate,GOOD));

@@ -15,6 +15,7 @@ public class LocalSecurity extends OncePerRequestFilter {
     static final String KEY="localCsrf";
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)
             throws ServletException,IOException {
+        if (request.getRequestURI().startsWith("/api/v1/models")) response.setHeader("Cache-Control","no-store");
         response.setHeader("X-Content-Type-Options","nosniff");
         response.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
         response.setHeader("Referrer-Policy","no-referrer");

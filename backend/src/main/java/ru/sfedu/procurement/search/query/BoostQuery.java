@@ -129,6 +129,8 @@ public class BoostQuery {
                     """,Map.of("ids",page.stream().map(BoostRanking.Row::id).toList()))
                     .forEach(row->cards.put(row.get("id"),Rows.one(row)));
             var items=new ArrayList<Map<String,Object>>();
+            var labels=new HybridRepository(new FactorExtractor(rules),q);
+            var plain=new FeedbackFactor("M3","M3",null,0,null,null,0,0);
             for(var row:page) {
                 if (!cards.containsKey(row.id())) throw changed();
                 var item=new LinkedHashMap<String,Object>();
@@ -136,7 +138,8 @@ public class BoostQuery {
                 item.put("key",row.key());
                 item.put("rank",Rows.offset(q.page())+items.size()+1);
                 item.put("features",row.features());
-                item.put("factors",List.of());
+                item.put("factors",labels.explain(cards.get(row.id()),
+                        java.math.BigDecimal.valueOf((double)row.features().getFirst()),null,plain,null));
                 item.put("score",null);
                 item.put("feedback",null);
                 item.put("contextToken",null);
@@ -144,6 +147,7 @@ public class BoostQuery {
             }
             result.put("items",items);
             if (plan.comparison()!=null) {
+                SemanticRepository.describe(plan.comparison(),result);
                 ((Map<String,Object>)plan.comparison().get("methods")).put(bundle.method(),SemanticRepository.top(result));
                 ((Set<String>)plan.comparison().get("unavailable")).remove(bundle.method());
             }

@@ -9,6 +9,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class HybridScoreTest {
     private final FactorExtractor extractor = new FactorExtractor(new ProfileRules());
 
+    @Test void rejectDiscrepancyWithDatabase() {
+        var query=new ru.sfedu.procurement.search.query.SearchQuery("hybrid","ремонт","eco",new TreeMap<>(),1,"");
+        var labels=new ru.sfedu.procurement.search.query.HybridRepository(extractor,query);
+        var model=new FeedbackFactor("M3","M3",null,0,null,null,0,0);
+        Map<String,Object> position=Map.of("title","Ремонт","codes",
+                ru.sfedu.procurement.plans.PlanSnapshot.JSON.createObjectNode());
+        assertThrows(IllegalStateException.class,()->labels.explain(position,java.math.BigDecimal.ONE,
+                java.math.BigDecimal.ZERO,model,null));
+    }
+
     @Test void arithmeticAndRedistribution() {
         var all = HybridScore.calculate(.8, .5, 1., 0.);
         assertEquals("67.777778", all.exact().toPlainString());
