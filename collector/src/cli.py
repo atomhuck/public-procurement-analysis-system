@@ -11,7 +11,7 @@ import re
 import sys
 from uuid import UUID
 import psycopg
-from .eis import timeout_page, browser, checked, discover, page_html
+from .eis import service_issue, timeout_page, browser, checked, discover, page_html
 from .repository import publish, record, signal, Pending
 from .pacing import Blocked, WindowClosed, window
 
@@ -74,6 +74,8 @@ def cached(meta):
     for path in sorted(root.glob("*/manifest.json")):
         try:
             old, html = local(path)
+            if service_issue(html):
+                continue
             if "превышен лимит времени ожидания" in html[:4096].casefold():
                 from bs4 import BeautifulSoup
                 title = BeautifulSoup(html, "lxml").title

@@ -30,6 +30,10 @@ def wait_for(seconds, sleep):
         sleep(seconds)
 
 
+class ServicePage(TimeoutError):
+    """Служебная страница вместо данных. Учитываем задержку без повторной навигации."""
+
+
 class Blocked(RuntimeError):
     """ЕИС ограничила доступ. Запрещены автоматические повторы."""
 
@@ -95,10 +99,10 @@ def fetch(gate: Callable, load: Callable, sleep=time.sleep, observe=None) -> str
         start = time.monotonic()
         try:
             status, body, retry = load()
-        except TimeoutError:
+        except TimeoutError as error:
             if observe:
                 observe(504, time.monotonic() - start)
-            if attempt == 2:
+            if isinstance(error, ServicePage) or attempt == 2:
                 raise
             status, retry = 503, 0
         else:

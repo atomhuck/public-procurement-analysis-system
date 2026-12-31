@@ -18,7 +18,8 @@ ROOT = Path("/snapshots")
 PREFIX = "Автоповтор карантина "
 # Новый разбор имеет смысл после изменения алгоритма или набора исходных форм.
 PARSER = hashlib.sha256(b"".join(Path(__file__).with_name(name).read_bytes() for name in
-                                 ("print_form.py", "snapshot_adapter.py", "cli.py", "quarantine.py", "alternate.py", "remediation.py"))).digest()
+                                 ("print_form.py", "snapshot_adapter.py", "cli.py", "quarantine.py",
+                                  "alternate.py", "remediation.py", "eis.py"))).digest()
 
 # Повторяем только отказ локального разбора. Отказ обработчика имеет delivery_id
 # и требует отдельного решения. Не откатываем план после обнаружения новой версии.

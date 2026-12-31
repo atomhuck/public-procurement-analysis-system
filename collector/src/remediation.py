@@ -6,13 +6,16 @@ import time
 from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 from .cli import snapshot
-from .eis import browser, page_html, timeout_page
-from .pacing import Blocked, WindowClosed, window
+from .eis import browser, page_html, timeout_page, service_issue, SERVICE_ERRORS
+from .pacing import Blocked, ServicePage, WindowClosed, window
 
 DELAYS = (900, 3600, 21600, 86400)
 
 
 def damaged(html):
+    issue = service_issue(html)
+    if issue:
+        return issue
     if "превышен лимит времени ожидания" in html[:4096].casefold():
         title = BeautifulSoup(html, "lxml").title
         if title and timeout_page(title.get_text()):
@@ -28,7 +31,7 @@ def damaged(html):
 
 
 def classify(reason):
-    if reason in ("Тайм-аут ЕИС", "Обрыв HTML", "Нет файла формы"):
+    if reason in (*SERVICE_ERRORS, "Тайм-аут ЕИС", "Обрыв HTML", "Нет файла формы"):
         return "Загрузка"
     if any(s in reason for s in ("заказчик", "ИНН", "реквизит", "Хеш", "каталог", "архив", "сумма файла")):
         return "Реквизиты"
@@ -121,6 +124,8 @@ def refetch(db, candidates):
             meta["fetched"] = datetime.now(timezone.utc).isoformat()
             snapshot(meta, html)
             status, note = "ok", "Форма получена для повторной сверки"
+    except ServicePage as error:
+        note = str(error)
     except Blocked as error:
         db.execute("update source_state set blocked=true,blocked_at=now() where name='eis'")
         note = str(error)

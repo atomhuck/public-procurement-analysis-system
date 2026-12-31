@@ -9,7 +9,7 @@ from urllib.parse import urlsplit, urljoin, urlencode, parse_qs
 
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright, Error, TimeoutError as BrowserTimeout
-from .pacing import reserve, fetch, Blocked, feedback
+from .pacing import reserve, fetch, Blocked, ServicePage, feedback
 
 BASE = "https://zakupki.gov.ru/epz/orderplan/"
 REGISTRY = BASE + "search/results.html"
@@ -82,7 +82,11 @@ def page_html(page, db, run: int, url: str, purpose: str) -> str:
             # ЕИС иногда возвращает служебную HTML-страницу с HTTP 200.
             if timeout_page(page.title()):
                 raise TimeoutError("ЕИС вернула страницу тайм-аута")
-            return 200, page.content(), 0
+            html = page.content()
+            issue = service_issue(html)
+            if issue:
+                raise ServicePage(issue)
+            return 200, html, 0
         except Error as ex:
             if "CERT_" in str(ex):
                 raise Blocked("Не подтверждён TLS-сертификат ЕИС") from None
@@ -99,6 +103,32 @@ def page_html(page, db, run: int, url: str, purpose: str) -> str:
                 """, (gap,))
 
     return fetch(lambda: reserve(db, run, purpose), visit, observe=observe)
+
+
+EMPTY = "Пустая страница ЕИС"
+MAINTENANCE = "Регламентные работы ЕИС"
+SERVER_ERROR = "Внутренняя ошибка сервера ЕИС"
+SERVICE_ERRORS = (EMPTY, MAINTENANCE, SERVER_ERROR)
+
+
+def service_issue(html):
+    """Только известные служебные страницы с HTTP 200. Не ищем ошибки в предмете закупки."""
+    if not html.strip() or re.fullmatch(
+            r"\s*(?:<!doctype html>\s*)?<html>\s*<head>\s*</head>\s*<body>\s*</body>\s*</html>\s*",
+            html, re.I):
+        return EMPTY
+    # Для обычной формы не строим DOM второй раз.
+    if not re.search(r"внутренняя\s+ошибка|регламентных\s+работ", html, re.I):
+        return None
+    soup = BeautifulSoup(html, "lxml")
+    text = " ".join(soup.get_text(" ").split()).casefold()
+    title = " ".join(soup.title.get_text().split()).casefold().rstrip(".") if soup.title else ""
+    if title == "внутренняя ошибка сервера" and "сервер временно недоступен" in text:
+        return SERVER_ERROR
+    if text.startswith("служба технической поддержки гис еис закупки сообщает "
+                       "о проведении регламентных работ в период с ") and not soup.find("table"):
+        return MAINTENANCE
+    return None
 
 
 def timeout_page(title):
