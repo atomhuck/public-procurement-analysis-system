@@ -1,5 +1,4 @@
 """Расчёт всех мест на корпусе без эталона и без сетевых обращений."""
-from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 import sys
 from time import perf_counter
@@ -11,13 +10,11 @@ from intelligence.experiments.folds import similarities
 from intelligence.experiments.predict import predict,order
 from intelligence.experiments.select import nominate
 from intelligence.manifest import verify
-from intelligence.train import feature
+from intelligence.train import canonical
 
 
 def learned(row, model):
-    a = model["alpha"]
-    value = (1-a)*row["baseline"]+100*a*feature(row["vector"],model)
-    return float(Decimal(str(value)).quantize(Decimal("0.000001"),rounding=ROUND_HALF_UP))
+    return float(canonical(row, model, model["alpha"]))
 
 
 def rank(rows, model, selection, folder):

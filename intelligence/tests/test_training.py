@@ -12,7 +12,7 @@ def vector(n, sign=1):
 
 def examples(part="train"):
     return [dict(key=str(i), grade=int(i < 10), task="heat", profile="schemes", split=part,
-                 vector=vector(int(i >= 10)), baseline=50., origin="synthetic") for i in range(20)]
+                 vector=vector(int(i >= 10)), s=.5, l=None, d=None, o=None, baseline=50., origin="synthetic") for i in range(20)]
 
 
 def test_symmetric_training_invariant_to_order_and_priority():
@@ -87,3 +87,18 @@ def test_grid_and_ties():
     assert len(result["scores"]) == 4
     rows[0]["split"] = "test"
     assert train(examples(), rows)["state"] == "insufficient"
+
+def test_m4_cosine_matches_pinned_pgvector():
+    # Эталон S на x86_64. Используются ненулевые компоненты во всех 384 измерениях.
+    x, p, n = [v / np.linalg.norm(v) for v in
+               (np.arange(1, 385), np.arange(385, 1, -1), np.arange(-87, 297))]
+    assert feature(x, dict(positive=p, negative=n)) == pytest.approx(
+        0.3865830898284912, rel=0, abs=1e-14)
+
+
+def test_m4_rounds_only_final_score(monkeypatch):
+    from intelligence.experiments import scoring
+    import intelligence.train as training
+    row = dict(vector=vector(0), s=.9093801257199028, l=0., d=0., o=0., baseline=45.469006)
+    monkeypatch.setattr(training, "feature", lambda *args: .500510320036988)
+    assert scoring.learned(row, dict(alpha=.05)) == 45.698108

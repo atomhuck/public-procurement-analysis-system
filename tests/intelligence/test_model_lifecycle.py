@@ -37,7 +37,8 @@ def stand(monkeypatch, request):
         monkeypatch.setattr(lifecycle, "load", lambda folder, expected: model)
     protocol = dict(manifest=manifest, centers=digest(package), results={"schemes": {method: choice}})
     signals = [dict(key=r["key"], vector=pos, profiles={"schemes": dict(
-        s=float(i % 2), l=None, d=1., o=0., baseline=70.)}) for i, r in enumerate(corpus)]
+        s=34/45 if method == 'M4' else float(i % 2), l=None, d=1., o=0., baseline=70.)})
+        for i, r in enumerate(corpus)]
     files = {"m4.json": dict(package=package, digest=digest(package)),
              "selection.json": dict(protocol=protocol, digest=digest(protocol)),
              "input.json": dict(run=RUN, origin="synthetic", positions=corpus, queries=queries),

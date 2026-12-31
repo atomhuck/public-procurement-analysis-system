@@ -140,6 +140,38 @@ def switch(call,revision,action,candidate=None,report=None):
     return revision+1
 
 
+def canonical_scores(run, candidate):
+    """На копии S сверяем H1 до экранного округления. Запрос не читает оценки эксперта."""
+    from decimal import Decimal
+    from tests.intelligence.lifecycle import reference
+
+    ref = reference(run, "M4")
+    # В учебном профиле «Схемы» применимы все четыре сигнала.
+    inputs = [dict(k=k, **{t: float(row[t]) for t in "sldo"}) for k, row in ref.rows.items()]
+    payload = json.dumps(inputs, allow_nan=False).encode().hex()
+    result = sql(f"""
+        with x as (
+          select * from jsonb_to_recordset(convert_from(decode('{payload}','hex'),'utf8')::jsonb)
+            as t(k text, s double precision, l numeric, d numeric, o numeric)
+        ), y as (
+          select x.*, m.alpha,
+            greatest(0,least(1,0.5+((e.embedding <=> c.negative)-(e.embedding <=> c.positive))/4))::numeric as f
+          from x join position p on concat_ws(':','44','61',p.plan_number,p.version,p.ikz)=x.k
+          join semantic.embedding e on e.position_id=p.id and e.release_id='{UUID(ref.manifest["release"])}'
+          join model_candidate m on m.id='{UUID(candidate)}' and m.release_id=e.release_id
+            and m.state='active' and m.method='M4' and m.profile='schemes'
+          join semantic.centroids c on c.candidate_id=m.id
+        )
+        select k,round(100*(45*s::numeric+20*l+15*d+10*o)/90*(1-alpha)+100*alpha*f,6) from y;
+        """)
+    values = dict(line.split("|") for line in result.splitlines())
+    if values.keys() != ref.rows.keys() or len(result.splitlines()) != len(ref.rows):
+        raise ValueError("Неполная сверка M4")
+    errors = [abs(Decimal(score)-Decimal(str(ref.scores[k]))) for k, score in values.items()]
+    return dict(canonicalCount=len(errors), differentCanonicalScores=sum(e != 0 for e in errors),
+                maxCanonicalError=str(max(errors)))
+
+
 def trial(runs):
     sys.path.insert(0,str(Path(__file__).parent.resolve()))
     from tests.intelligence.lifecycle import verify_catalog,ParityError
@@ -181,6 +213,10 @@ def trial(runs):
             except ParityError as e:
                 checks=e.report
                 failures.append(method)
+            if method == "M4":
+                checks.update(canonical_scores(run, candidate))
+                if checks["differentCanonicalScores"]:
+                    failures.append("M4 (точный балл)")
             write(FOLDER/(method+".json"),checks)
             print(method,checks["sameOrder"],checks.get("sameFeatures"),flush=True)
             revision=switch(call,revision,"disable")

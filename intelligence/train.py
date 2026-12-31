@@ -45,9 +45,32 @@ def centers(rows):
 
 
 def feature(vector, model):
-    x = unit(vector)
-    pos, neg = unit(model["positive"]), unit(model["negative"])
-    return float(np.clip(.5+(x@pos-x@neg)/4, 0., 1.))
+    """F для закреплённой сборки pgvector на x86-64. Другую сборку сверяют заново."""
+    x, p, n = [unit(v).astype(np.float32).astype(np.float64)
+               for v in (vector, model["positive"], model["negative"])]
+    # Пять скалярных произведений за проход. У pgvector восемь независимых
+    # аккумуляторов. Произведение float32 точно представимо в float64.
+    # Возвращаемся в float32 после сложения, затем сводим попарно как в AVX2.
+    products = np.stack((x*p, x*n, x*x, p*p, n*n)).reshape(5, 48, 8)
+    sums = np.zeros((5, 8), dtype=np.float32)
+    for block in products.transpose(1, 0, 2):
+        np.add(sums, block, out=sums)
+    four = sums[:, :4] + sums[:, 4:]
+    two = four[:, :2] + four[:, 2:]
+    xp, xn, xx, pp, nn = (two[:, 0] + two[:, 1]).astype(np.float64)
+    positive = np.clip(xp / np.sqrt(xx * pp), -1., 1.)
+    negative = np.clip(xn / np.sqrt(xx * nn), -1., 1.)
+    return float(.5 + ((1 - negative) - (1 - positive)) / 4)
+
+
+def canonical(row, model, alpha):
+    """Как в SQL, округляем H1 один раз. Поле baseline уже округлено для M3."""
+    values = [(weight, Decimal(str(row[key]))) for key, weight in zip("sldo", (45, 20, 15, 10))
+              if row[key] is not None]
+    h0 = 100 * sum(w*v for w, v in values) / sum(w for w, _ in values)
+    a = Decimal(str(alpha))
+    f = Decimal(str(feature(row["vector"], model)))
+    return ((1-a)*h0 + 100*a*f).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
 
 
 def metrics(graded):
@@ -66,8 +89,7 @@ def evaluate(validation, model, alpha):
     for row in validation:
         if row["grade"] is None or row.get("revoked"):
             raise ValueError("Неполная проверочная разметка")
-        score = (1-alpha)*row["baseline"] + 100*alpha*feature(row["vector"], model)
-        exact = Decimal(str(score)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+        exact = canonical(row, model, alpha)
         tasks[row["task"]].append((-exact, row["key"], row["grade"]))
     values = [metrics([grade for _, _, grade in sorted(group)]) for _, group in sorted(tasks.items())]
     return tuple(float(x) for x in np.mean(values, axis=0))
