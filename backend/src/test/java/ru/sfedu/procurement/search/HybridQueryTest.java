@@ -11,6 +11,20 @@ import static ru.sfedu.procurement.plans.PlanSnapshot.JSON;
 
 /** Отдельная реальная выборка, все 27 строк с одинаковым косинусом 0,6. */
 class HybridQueryTest {
+    @Test void boundedWordChecksUseLiteralPrefilter() {
+        var extractor=new ru.sfedu.procurement.search.ranking.FactorExtractor(new ProfileRules());
+        var tokens="вода схема газ свет воздух тепло проект дорога";
+        var bind=new HashMap<String,Object>();
+        var q=new SearchQuery("hybrid",tokens+" вода","",new TreeMap<>(),1,"");
+        var sql=new HybridRepository(extractor,q).signals(bind);
+        assertEquals(8,bind.get("wordCount"));
+        assertTrue(sql.contains("strpos("));
+        assertEquals("вода",bind.get("literal0"));
+        assertFalse(sql.contains("вода"));
+        var many=new SearchQuery("hybrid",tokens+" сети","",new TreeMap<>(),1,"");
+        assertTrue(new HybridRepository(extractor,many).signals(new HashMap<>()).contains("regexp_split_to_table"));
+    }
+
     @Test void allRowsBeforePage() {
         var pg = new VectorDatabase();
         pg.install();
@@ -72,7 +86,8 @@ class HybridQueryTest {
         // Короткий и обычный пути считают разные слова, а не число вхождений.
         // Подстрока не равна слову, подчёркивание и дефис разделяют слова.
         for (String phrase:List.of("СХЕМА_схема-теплоснабжения", "схема схема",
-                "схема теп", "схема теп лишнее", "теплоснабжения.+*")) {
+                "схема теп", "схема теп лишнее", "теплоснабжения.+*",
+                "схема теп лишнее вода газ сети дом котёл", "схема теп лишнее вода газ сети дом котёл ремонтный")) {
             request.put("query",phrase);
             var items=JSON.valueToTree(service.search(request)).path("items");
             var first=items.get(0);

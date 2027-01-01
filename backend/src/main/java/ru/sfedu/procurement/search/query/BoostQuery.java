@@ -55,9 +55,8 @@ public class BoostQuery {
         }
         // M3 уже рассчитана на том же снимке. После истечения срока её возвращаем
         // целиком, не читая все признаки и не занимая службу прогноза.
-        if (deadline-System.nanoTime()<=0)
-            return new Plan(q,release,revision,null,List.of(),fallback,comparison);
-        var rows=features(q,release,bundle,vector);
+        var rows=FeatureBudget.read(db,deadline,()->features(q,release,bundle,vector));
+        if (rows==null) return new Plan(q,release,revision,null,List.of(),fallback,comparison);
         long count=((Number)((Map<?,?>)fallback.get("coverage")).get("indexed")).longValue();
         return new Plan(q,release,revision,count==rows.size()?bundle:null,rows,fallback,comparison);
     }

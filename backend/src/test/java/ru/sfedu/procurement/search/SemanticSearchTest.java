@@ -117,7 +117,11 @@ class SemanticSearchTest {
             .andExpect(jsonPath("$.items[1].position.id").value("3"))
             .andExpect(jsonPath("$.effectiveMode").value("M2"))
             .andExpect(jsonPath("$.hasNext").value(true)).andReturn();
-        var snap=JSON.readTree(first.getResponse().getContentAsByteArray()).get("snapshot").asText();
+        var full=JSON.readTree(first.getResponse().getContentAsByteArray());
+        var expected=JSON.readTree(mvc.perform(status).andReturn().getResponse().getContentAsByteArray());
+        assertEquals(expected,full.at("/coverage/index"));
+        assertTrue(full.at("/coverage/lastSuccessAt").isTextual());
+        var snap=full.get("snapshot").asText();
         var next=JSON.createObjectNode().put("mode","semantic").put("query","схема").put("page",2).put("snapshot",snap);
         mvc.perform(search.content(next.toString())).andExpect(status().isOk())
             .andExpect(jsonPath("$.items[4].position.id").value("2"))
@@ -126,12 +130,17 @@ class SemanticSearchTest {
         mvc.perform(search.content(next.deepCopy().put("query","другой").toString())).andExpect(status().isConflict());
         db.update("delete from semantic.embedding where position_id=1");
         mvc.perform(search.content(next.toString())).andExpect(status().isConflict());
-        mvc.perform(status).andExpect(jsonPath("$.state").value("partial"));
+        var partial=mvc.perform(status).andExpect(jsonPath("$.state").value("partial")).andReturn();
+        var global=JSON.readTree(partial.getResponse().getContentAsByteArray());
+        var incomplete=mvc.perform(search.content(body)).andExpect(status().isOk()).andReturn();
+        assertEquals(global,JSON.readTree(incomplete.getResponse().getContentAsByteArray()).at("/coverage/index"));
         var filtered = next.put("page",1);
         filtered.remove("snapshot");
         var filters = filtered.putObject("filters");
         filters.put("year","2026").put("planYear","2027").put("okpdPrefix","71");
         mvc.perform(search.content(filtered.toString())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.coverage.index.eligible").value(30))
+            .andExpect(jsonPath("$.coverage.index.indexed").value(29))
             .andExpect(jsonPath("$.coverage.eligible").value(1))
             .andExpect(jsonPath("$.coverage.indexed").value(0))
             .andExpect(jsonPath("$.warnings[0]").exists());

@@ -34,6 +34,10 @@ public class SemanticRepository {
 
     /** Пока нет схемы или активного релиза, не обращаемся к типу vector. */
     public Map<String,Object> status(String fingerprint, String failure) {
+        return status(fingerprint,failure,false);
+    }
+
+    private Map<String,Object> status(String fingerprint,String failure,boolean deferCounts) {
         var result = new LinkedHashMap<String,Object>();
         result.put("state",failure);
         result.put("version",null);
@@ -65,6 +69,11 @@ public class SemanticRepository {
             return result;
         }
         if (!building) result.put("version",release.toString());
+        if (!deferCounts) addCounts(result,release,building);
+        return result;
+    }
+
+    private void addCounts(Map<String,Object> result,UUID release,boolean building) {
         var counts=Rows.one(db.queryForMap("""
             select count(*) eligible,count(e.position_id) indexed,
                 count(*) filter(where w.state='failed') failed,
@@ -79,7 +88,6 @@ public class SemanticRepository {
         long missing = (long)counts.get("eligible")-(long)counts.get("indexed");
         result.put("pending",missing-(long)counts.get("failed"));
         result.put("state",building?"building":missing==0?"ready":"partial");
-        return result;
     }
 
     /** Стабильный идентификатор порядка, чувствительный к условиям, но не к номеру страницы. */
@@ -153,7 +161,7 @@ public class SemanticRepository {
     }
 
     private Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector,boolean formula,boolean checkSnapshot) {
-        var index=status(fingerprint,null);
+        var index=status(fingerprint,null,true);
         if (index.get("version")==null) throw SearchFault.unavailable();
         var version=index.get("version").toString();
         var criteria=SelectionCriteria.build(q.filters(),profiles);
@@ -164,7 +172,7 @@ public class SemanticRepository {
         if (bind.containsKey("code")) db.execute("set local plan_cache_mode = force_custom_plan");
         // При полном сканировании L PostgreSQL иначе разбивает хеш векторов на дисковые
         // партии. Бюджет на один узел плана действует только в транзакции чтения.
-        db.execute("set local work_mem = '24MB'");
+        db.execute("set local work_mem = '32MB'");
         db.execute("set local jit = off");
         // Сводка и отпечаток связаны с той же полной сортировкой. Размножение строк
         // через коды и платежи исключено. Все дополнительные поля читаем только для страницы.
@@ -182,27 +190,32 @@ public class SemanticRepository {
             signals+=FeedbackFactor.SIGNAL;
         } else signals+=",null::numeric as f ";
         String scoreSql = hybrid==null ? "round(100*s,6)" : HybridRepository.score(active);
+        // У всех строк префикс 44:61, номер плана из 18 цифр и единственная текущая
+        // версия на номер. Порядок ключа в C совпадает с (план, версия, ИКЗ).
+        // OFFSET 0 оставляет расчёт сигналов под сортировкой без отдельной копии
+        // available. Иначе планировщик может передать в сортировку сами векторы.
         String sql="""
             with allowed as materialized (
-                select p.id,p.plan_number,p.version,p.ikz,v.customer_id,p.amount,
+                select p.id,v.customer_id,p.amount,
             """+extra+Eligibility.KEY+" as key "+Eligibility.FROM+criteria.sql()+"""
-            ), available as materialized (
-                select a.id,a.key,a.plan_number,a.version,a.ikz,a.customer_id,a.amount,
+            ), available as (
+                select a.id,a.key,a.customer_id,a.amount,w.updated_at,
                     greatest(0,least(1,1-(e.embedding <=> cast(:vector as vector))/2))::numeric as s
             """+signals+"""
                 from allowed a join search_work w on w.release_id=:release and w.position_id=a.id and w.state='done'
                 join semantic.embedding e using(release_id,position_id)
             """+centers+"""
+            offset 0
             ), scored as (
                 select available.*,
             """+scoreSql+"""
                     as score from available
             ), ranked as materialized (
-                select id,key,s,f,score,customer_id,amount,
-                    row_number() over(order by score desc,plan_number collate "C",version,ikz collate "C") as rank
+                select id,key,s,f,score,customer_id,amount,updated_at,
+                    row_number() over(order by score desc,key collate "C") as rank
                 from scored
             ), totals as (
-                select count(*) positions, count(distinct customer_id) customers, count(*)-count(amount) missing,
+                select max(updated_at) last_success_at, count(*) positions, count(distinct customer_id) customers, count(*)-count(amount) missing,
                     coalesce(sum(amount),0.00) total, (select count(*) from allowed) eligible,
                     (select count(*) from allowed a join search_work w on w.release_id=:release
                        and w.position_id=a.id and w.state='failed') failed,
@@ -214,6 +227,18 @@ public class SemanticRepository {
             """;
         var hits=named.queryForList(sql,bind);
         var first=hits.getFirst();
+        // Полная выдача без отбора уже содержит все счётчики индекса. При
+        // неполном покрытии или фильтре отдельно считаем глобальную очередь.
+        if (criteria.sql().isEmpty() && first.get("eligible").equals(first.get("positions"))) {
+            index.put("state","ready");
+            index.put("eligible",first.get("eligible"));
+            index.put("indexed",first.get("positions"));
+            index.put("failed",0L);
+            index.put("pending",0L);
+            index.put("lastSuccessAt",Rows.one(first).get("lastSuccessAt"));
+        } else {
+            addCounts(index,UUID.fromString(version),false);
+        }
         String method = hybrid==null ? "semantic-1" : HybridRepository.VERSION;
         String signature = hybrid==null ? method : method+":"+ProfileRules.VERSION+":"+extractor.version()+":"+model;
         String hash=snapshot(q,version+":"+signature,(String)first.get("keys"));

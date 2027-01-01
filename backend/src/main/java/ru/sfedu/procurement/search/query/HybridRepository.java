@@ -25,16 +25,20 @@ public final class HybridRepository {
         String lexical="null::numeric", dictionary="null::numeric", preference="null::numeric";
         if (!words.isEmpty()) {
             bind.put("wordCount",words.size());
-            if (words.size()<=2) {
+            if (words.size()<=8) {
                 // Проверяем каждое уникальное слово один раз. Границы совпадают
                 // с разделителем ниже, в том числе у дефиса и подчёркивания.
                 // FactorExtractor оставляет только буквы и цифры. Значения идут через JDBC.
                 var hits=new StringJoiner("+","(",")::numeric / :wordCount");
                 int i=0;
                 for (String word:words) {
-                    String name="term"+i++;
+                    String name="term"+i;
                     bind.put(name,"(^|[^[:alnum:]])"+word+"($|[^[:alnum:]])");
-                    hits.add("(a.folded ~ :"+name+")::int");
+                    String literal="literal"+i++;
+                    bind.put(literal,word);
+                    // Отсутствие подстроки исключает совпадение. Границы по-прежнему
+                    // обязательны, в том числе для коротких частей длинного слова.
+                    hits.add("(case when strpos(a.folded,:"+literal+")>0 then (a.folded ~ :"+name+")::int else 0 end)");
                 }
                 lexical=hits.toString();
             } else {

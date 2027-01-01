@@ -289,8 +289,9 @@ def plans(uid, vector):
     join = f"""from allowed a join search_work w on w.position_id=a.id and w.release_id='{uid}' and w.state='done'
         join semantic.embedding e using(release_id,position_id)"""
     semantic = f"greatest(0,least(1,1-(e.embedding <=> '{vector}'::vector)/2))"
-    signals = """, ((a.folded ~ '(^|[^[:alnum:]])работы($|[^[:alnum:]])')::int
-                 + (a.folded ~ '(^|[^[:alnum:]])теплоснабжение($|[^[:alnum:]])')::int)::numeric/2 as l,
+    signals = """, ((case when strpos(a.folded,'работы')>0 then (a.folded ~ '(^|[^[:alnum:]])работы($|[^[:alnum:]])')::int else 0 end)
+                 + (case when strpos(a.folded,'теплоснабжение')>0 then
+                    (a.folded ~ '(^|[^[:alnum:]])теплоснабжение($|[^[:alnum:]])')::int else 0 end))::numeric/2 as l,
         (a.folded ~ 'схем|программ[а-я]* комплексного развития'
             and a.title ~ '(?i)теплоснабж|водоснабж|водоотвед|коммунальн')::int as d,
         (a.id in (select c.position_id from position_code c, unnest(string_to_array('71.12',' ')) prefix
@@ -298,15 +299,19 @@ def plans(uid, vector):
     ordering = 'plan_number collate "C",version,ikz collate "C"'
     for mode, extra, score in (("M2", "", "round(100*s,6)"),
                                ("M3", signals, "round(100*(45*s+20*l+15*d+10*o)/90,6)")):
-        yield mode, f"""with allowed as materialized ({allowed}), available as materialized (
-                select a.id,a.key,a.plan_number,a.version,a.ikz,a.customer_id,a.amount,
-                       {semantic}::numeric as s {extra} {join}
+        title = "p.title,replace(lower(normalize(p.title,NFC)),'ё','е') folded," if extra else ""
+        yield mode, f"""with allowed as materialized (
+                select p.id,v.customer_id,p.amount,{title}
+                       concat_ws(':',a.law,v.region,p.plan_number,p.version,p.ikz) as key {ELIGIBLE}
+            ), available as (
+                select a.id,a.key,a.customer_id,a.amount,w.updated_at,
+                       {semantic}::numeric as s {extra} {join} offset 0
             ), scored as (select available.*,{score} as score from available),
             ranked as materialized (
-                select id,key,s,score,customer_id,amount,
-                       row_number() over(order by score desc,{ordering}) as rank from scored
+                select id,key,s,score,customer_id,amount,updated_at,
+                       row_number() over(order by score desc,key collate "C") as rank from scored
             ), totals as (
-                select count(*) positions,count(distinct customer_id) customers,count(*)-count(amount) missing,
+                select max(updated_at) last_success_at,count(*) positions,count(distinct customer_id) customers,count(*)-count(amount) missing,
                        coalesce(sum(amount),0.00) total,(select count(*) from allowed) eligible,
                        encode(sha256(convert_to(string_agg(key,',' order by rank),'UTF8')),'hex') keys
                 from ranked
@@ -328,7 +333,7 @@ def explain(identifier):
     report = {}
     for name, command in plans(release["id"], vector):
         raw = trial(identifier, f"""set local role procurement_app;
-            set local work_mem='24MB'; set local jit=off;
+            set local work_mem='32MB'; set local jit=off;
             explain (analyze, buffers, timing off, summary, format json) {command};""", read_only=True)
         # Удаляем распечатанный литерал vector из выражений плана.
         plan = json.loads(re.sub(r"\[(?:[-+.0-9eE]+,){383}[-+.0-9eE]+\]", "[E5]", raw))[0]
