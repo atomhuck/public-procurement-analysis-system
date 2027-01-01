@@ -76,11 +76,15 @@ public class BoostQuery {
         String extra=extended?",1-(e.embedding <=> c.positive) pos,1-(e.embedding <=> c.negative) neg ":" ";
         String join=extended?" join semantic.centroids c on c.candidate_id=:candidate ":" ";
         var hybrid=new HybridRepository(new FactorExtractor(rules),q);
+        // Не даём планировщику подставлять нормализацию заголовка в каждую
+        // проверку слова. Оставляем фильтры внутри подзапроса, до OFFSET 0.
+        // У позиции только одна текущая версия плана, порядок ключа совпадает с M3.
         String sql="""
             with allowed as (
-                select p.id,p.plan_number,p.version,p.ikz,p.title,p.amount,p.planned_year,v.plan_year,
+                select p.id,p.title,p.amount,p.planned_year,v.plan_year,
                     replace(lower(normalize(p.title,NFC)),'ё','е') folded,
             """+Eligibility.KEY+" as key "+Eligibility.FROM+criteria.sql()+"""
+            offset 0
             )
             select a.id,a.key,a.amount,a.planned_year,a.plan_year,
                 greatest(0,least(1,1-(e.embedding <=> cast(:query as vector))/2)) as s,
@@ -88,7 +92,7 @@ public class BoostQuery {
             """+hybrid.signals(params)+extra+"""
             from allowed a join search_work w on w.position_id=a.id and w.release_id=:release and w.state='done'
             join semantic.embedding e using(release_id,position_id)
-            """+join+" order by a.plan_number collate \"C\",a.version,a.ikz collate \"C\"";
+            """+join+" order by a.key collate \"C\"";
         return named.query(sql,params,(rs,n)->{
             var fields=columns(rs.getDouble("s"),Arrays.asList(factor(rs,"l"),
                     factor(rs,"d"),factor(rs,"o")),

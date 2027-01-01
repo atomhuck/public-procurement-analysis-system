@@ -78,6 +78,8 @@ class BoostQueryTest {
         when(ranking.rank(eq(bundle),anyList(),anyLong())).thenAnswer(invocation->{
             List<BoostRanking.Row> inputs=invocation.getArgument(1);
             assertEquals(61,inputs.size());
+            var keys=inputs.stream().map(BoostRanking.Row::key).toList();
+            assertEquals(keys.stream().sorted().toList(),keys);
             var features=inputs.getFirst().features();
             assertEquals(method.equals("M5")?14:16,features.size());
             if (method.equals("M6")) assertEquals(List.of(1.,0.),features.subList(14,16));

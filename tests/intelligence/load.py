@@ -283,7 +283,7 @@ def plans(uid, vector):
     yield "receipts400", """select delivery_id,outcome from intake_receipt
         join intake using(delivery_id) where run_id=1 order by sequence desc limit 26 offset 9975"""
     # Схема выборки SemanticRepository.find и BoostQuery.features для двух слов и профиля schemes.
-    allowed = f"""select p.id,p.plan_number,p.version,p.ikz,v.customer_id,p.amount,p.title,p.planned_year,
+    allowed = f"""select p.id,p.amount,p.title,p.planned_year,
         v.plan_year,replace(lower(normalize(p.title,NFC)),'ё','е') folded,
         concat_ws(':',a.law,v.region,p.plan_number,p.version,p.ikz) as key {ELIGIBLE}"""
     join = f"""from allowed a join search_work w on w.position_id=a.id and w.release_id='{uid}' and w.state='done'
@@ -296,7 +296,6 @@ def plans(uid, vector):
             and a.title ~ '(?i)теплоснабж|водоснабж|водоотвед|коммунальн')::int as d,
         (a.id in (select c.position_id from position_code c, unnest(string_to_array('71.12',' ')) prefix
                   where c.code=prefix or starts_with(c.code,prefix||'.')))::int as o"""
-    ordering = 'plan_number collate "C",version,ikz collate "C"'
     for mode, extra, score in (("M2", "", "round(100*s,6)"),
                                ("M3", signals, "round(100*(45*s+20*l+15*d+10*o)/90,6)")):
         title = "p.title,replace(lower(normalize(p.title,NFC)),'ё','е') folded," if extra else ""
@@ -317,10 +316,10 @@ def plans(uid, vector):
                 from ranked
             ) select totals.*,page.id,page.key,page.rank,page.score,page.s from totals left join
                 (select * from ranked where rank>0 and rank<=25) page on true order by page.rank"""
-    yield "M5Inputs", f"""with allowed as ({allowed})
+    yield "M5Inputs", f"""with allowed as ({allowed} offset 0)
         select a.id,a.key,a.amount,a.planned_year,a.plan_year,{semantic} as s,
             array(select code from position_code where position_id=a.id) as codes
-            {signals} {join} order by {ordering}"""
+            {signals} {join} order by a.key collate "C" """
 
 
 def explain(identifier):
