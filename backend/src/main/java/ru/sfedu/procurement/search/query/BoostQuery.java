@@ -83,8 +83,7 @@ public class BoostQuery {
             with allowed as (
                 select p.id,p.title,p.amount,p.planned_year,v.plan_year,
                     replace(lower(normalize(p.title,NFC)),'ё','е') folded,
-            """+Eligibility.KEY+" as key "+Eligibility.FROM+criteria.sql()+"""
-            offset 0
+            """+Eligibility.KEY+" as key "+Eligibility.FROM+criteria.sql()+" offset 0"+"""
             )
             select a.id,a.key,a.amount,a.planned_year,a.plan_year,
                 greatest(0,least(1,1-(e.embedding <=> cast(:query as vector))/2)) as s,

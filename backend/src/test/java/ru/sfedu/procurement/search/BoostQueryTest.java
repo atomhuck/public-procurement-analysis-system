@@ -85,6 +85,12 @@ class BoostQueryTest {
             if (method.equals("M6")) assertEquals(List.of(1.,0.),features.subList(14,16));
             return inputs.reversed();
         });
+        // Последний именованный параметр должен быть отделён от OFFSET.
+        var filtered=body.deepCopy();
+        filtered.putObject("filters").put("planYear","2027");
+        assertEquals(61,query.features(repo.validate(filtered),release,bundle,vector).size());
+        filtered.withObject("/filters").put("maxAmount","0");
+        assertTrue(query.features(repo.validate(filtered),release,bundle,vector).isEmpty());
         var result=JSON.valueToTree(service.search(body));
         assertEquals(method,result.path("effectiveMode").asText());
         assertEquals("61",result.at("/items/0/position/id").asText());
