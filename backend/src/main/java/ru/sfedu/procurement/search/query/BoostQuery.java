@@ -10,7 +10,6 @@ import ru.sfedu.procurement.catalog.*;
 import ru.sfedu.procurement.search.models.ModelRegistry;
 import ru.sfedu.procurement.search.ranking.*;
 import ru.sfedu.procurement.web.Rows;
-import static ru.sfedu.procurement.search.experiment.BenchmarkService.columns;
 
 /** Получаем все входы и резервный порядок в одном снимке до обращения к службе прогноза. */
 @Repository
@@ -44,65 +43,21 @@ public class BoostQuery {
         var p=pointer.getFirst();
         var id=(UUID)p.get("id");
         var release=(UUID)p.get("release_id");
-        var fallback=repository.reserve(q,fingerprint,vector);
-        var comparison=baseline==null?null:repository.compare(q,baseline,fingerprint,vector);
-        long revision=(long)p.get("revision");
-        ModelRegistry.Bundle bundle;
-        try {
-            bundle=registry.resolve(id,q.profile(),release,false);
-        } catch (org.springframework.web.server.ResponseStatusException unavailable) {
-            return new Plan(q,release,revision,null,List.of(),fallback,comparison);
-        }
-        // M3 уже рассчитана на том же снимке. После истечения срока её возвращаем
-        // целиком, не читая все признаки и не занимая службу прогноза.
-        var rows=FeatureBudget.read(db,deadline,()->features(q,release,bundle,vector));
-        if (rows==null) return new Plan(q,release,revision,null,List.of(),fallback,comparison);
-        long count=((Number)((Map<?,?>)fallback.get("coverage")).get("indexed")).longValue();
-        return new Plan(q,release,revision,count==rows.size()?bundle:null,rows,fallback,comparison);
-    }
-
-    private static Double factor(java.sql.ResultSet rs,String key) throws java.sql.SQLException {
-        double value=rs.getDouble(key);
-        return rs.wasNull()?null:value;
-    }
-
-    public List<BoostRanking.Row> features(SearchQuery q,UUID release,ModelRegistry.Bundle bundle,float[] vector) {
-        var criteria=SelectionCriteria.build(q.filters(),rules);
-        var params=criteria.bind();
-        params.put("release",release);
-        params.put("query",Arrays.toString(vector));
-        params.put("candidate",bundle.id());
-        boolean extended=bundle.method().equals("M6");
-        String extra=extended?",1-(e.embedding <=> c.positive) pos,1-(e.embedding <=> c.negative) neg ":" ";
-        String join=extended?" join semantic.centroids c on c.candidate_id=:candidate ":" ";
-        var hybrid=new HybridRepository(new FactorExtractor(rules),q);
-        // Не даём планировщику подставлять нормализацию заголовка в каждую
-        // проверку слова. Оставляем фильтры внутри подзапроса, до OFFSET 0.
-        // У позиции только одна текущая версия плана, порядок ключа совпадает с M3.
-        String sql="""
-            with allowed as (
-                select p.id,p.title,p.amount,p.planned_year,v.plan_year,
-                    replace(lower(normalize(p.title,NFC)),'ё','е') folded,
-            """+Eligibility.KEY+" as key "+Eligibility.FROM+criteria.sql()+" offset 0"+"""
-            )
-            select a.id,a.key,a.amount,a.planned_year,a.plan_year,
-                greatest(0,least(1,1-(e.embedding <=> cast(:query as vector))/2)) as s,
-                array(select code from position_code where position_id=a.id) as codes
-            """+hybrid.signals(params)+extra+"""
-            from allowed a join search_work w on w.position_id=a.id and w.release_id=:release and w.state='done'
-            join semantic.embedding e using(release_id,position_id)
-            """+join+" order by a.key collate \"C\"";
-        return named.query(sql,params,(rs,n)->{
-            var fields=columns(rs.getDouble("s"),Arrays.asList(factor(rs,"l"),
-                    factor(rs,"d"),factor(rs,"o")),
-                    Arrays.asList(rs.getBigDecimal("amount"),rs.getObject("plan_year"),rs.getObject("planned_year")),
-                    Arrays.asList((String[])rs.getArray("codes").getArray()));
-            if (extended) {
-                fields.add(rs.getDouble("pos"));
-                fields.add(rs.getDouble("neg"));
+        BoostInputs inputs=null;
+        if (deadline>System.nanoTime()) {
+            try {
+                var bundle=registry.resolve(id,q.profile(),release,false);
+                inputs=new BoostInputs(bundle,deadline);
+            } catch (org.springframework.web.server.ResponseStatusException unavailable) {
+                // Без артефакта достаточно обычного запроса M3.
             }
-            return new BoostRanking.Row(rs.getLong("id"),rs.getString("key"),fields);
-        });
+        }
+        var fallback=repository.reserve(q,fingerprint,vector,inputs);
+        var comparison=baseline==null?null:repository.compare(q,baseline,fingerprint,vector,fallback);
+        long revision=(long)p.get("revision");
+        if (inputs==null || !inputs.complete())
+            return new Plan(q,release,revision,null,List.of(),fallback,comparison);
+        return new Plan(q,release,revision,inputs.bundle,inputs.rows,fallback,comparison);
     }
 
     @SuppressWarnings("unchecked")

@@ -102,6 +102,11 @@ public class SemanticRepository {
 
     /** Сравнение в одном снимке. Для M3 отключаем F только внутри этой транзакции. */
     public Map<String,Object> compare(SearchQuery q,Map<String,String> baseline,String fingerprint,float[] vector) {
+        return compare(q,baseline,fingerprint,vector,null);
+    }
+
+    Map<String,Object> compare(SearchQuery q,Map<String,String> baseline,String fingerprint,float[] vector,
+                               Map<String,Object> reserved) {
         var comparison=new LinkedHashMap<String,Object>();
         var methods=new LinkedHashMap<String,Object>();
         var missing=new TreeSet<String>();
@@ -122,9 +127,9 @@ public class SemanticRepository {
             if (vector==null) throw SearchFault.unavailable();
             for(String mode:List.of("semantic","hybrid")) {
                 var query=new SearchQuery(mode,q.query(),q.profile(),q.filters(),1,"");
-                var actual=find(query,fingerprint,vector);
+                var actual=reserved!=null && mode.equals("hybrid") ? reserved : find(query,fingerprint,vector);
                 String method=actual.get("effectiveMode").toString();
-                if (method.equals("M4")) methods.put("M3",top(find(query,fingerprint,vector,true,true)));
+                if (method.equals("M4")) methods.put("M3",top(find(query,fingerprint,vector,true,true,null)));
                 methods.put(method,top(actual));
                 describe(comparison,actual);
                 if (!method.equals(actual.get("configuredMethod"))) missing.add(actual.get("configuredMethod").toString());
@@ -153,14 +158,14 @@ public class SemanticRepository {
     }
 
     public Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector) {
-        return find(q,fingerprint,vector,false,true);
+        return find(q,fingerprint,vector,false,true,null);
     }
 
-    public Map<String,Object> reserve(SearchQuery q,String fingerprint,float[] vector) {
-        return find(q,fingerprint,vector,false,false);
+    Map<String,Object> reserve(SearchQuery q,String fingerprint,float[] vector,BoostInputs inputs) {
+        return find(q,fingerprint,vector,false,false,inputs);
     }
 
-    private Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector,boolean formula,boolean checkSnapshot) {
+    private Map<String,Object> find(SearchQuery q, String fingerprint, float[] vector,boolean formula,boolean checkSnapshot,BoostInputs inputs) {
         var index=status(fingerprint,null,true);
         if (index.get("version")==null) throw SearchFault.unavailable();
         var version=index.get("version").toString();
@@ -175,7 +180,7 @@ public class SemanticRepository {
         db.execute("set local work_mem = '32MB'");
         db.execute("set local jit = off");
         // Сводка и отпечаток связаны с той же полной сортировкой. Размножение строк
-        // через коды и платежи исключено. Все дополнительные поля читаем только для страницы.
+        // через коды и платежи исключено. Карточки читаем только для страницы.
         var hybrid = q.mode().equals("hybrid") ? new HybridRepository(extractor,q) : null;
         String extra = hybrid==null ? "" : "p.title,replace(lower(normalize(p.title,NFC)),'ё','е') folded,";
         String signals = hybrid==null ? "" : hybrid.signals(bind);
@@ -189,27 +194,39 @@ public class SemanticRepository {
             centers=" join semantic.centroids c on c.candidate_id=:candidate ";
             signals+=FeedbackFactor.SIGNAL;
         } else signals+=",null::numeric as f ";
+        String similarity="::numeric as s";
+        String source="available";
+        if (inputs!=null) {
+            extra+="p.planned_year,v.plan_year,";
+            centers=inputs.centers(bind);
+            similarity=" as raw_s,a.planned_year,a.plan_year,"+inputs.distances();
+            // M3 округляет numeric, модель обучена на исходном double precision.
+            source="(select available.*,raw_s::numeric as s from available) signals";
+        }
         String scoreSql = hybrid==null ? "round(100*s,6)" : HybridRepository.score(active);
         // У всех строк префикс 44:61, номер плана из 18 цифр и единственная текущая
         // версия на номер. Порядок ключа в C совпадает с (план, версия, ИКЗ).
-        // OFFSET 0 оставляет расчёт сигналов под сортировкой без отдельной копии
-        // available. Иначе планировщик может передать в сортировку сами векторы.
+        // OFFSET 0 оставляет расчёт сигналов до сортировки. Материализация
+        // available нужна только двум потребителям, M3 и матрице CatBoost.
         String sql="""
             with allowed as materialized (
                 select p.id,v.customer_id,p.amount,
             """+extra+Eligibility.KEY+" as key "+Eligibility.FROM+criteria.sql()+"""
-            ), available as (
+            ), available as
+            """+(inputs==null?"":"materialized")+"""
+            (
                 select a.id,a.key,a.customer_id,a.amount,w.updated_at,
-                    greatest(0,least(1,1-(e.embedding <=> cast(:vector as vector))/2))::numeric as s
-            """+signals+"""
+                    greatest(0,least(1,1-(e.embedding <=> cast(:vector as vector))/2))
+            """+similarity+signals+"""
                 from allowed a join search_work w on w.release_id=:release and w.position_id=a.id and w.state='done'
                 join semantic.embedding e using(release_id,position_id)
             """+centers+"""
             offset 0
             ), scored as (
-                select available.*,
+                select *,
             """+scoreSql+"""
-                    as score from available
+                    as score from
+            """+source+"""
             ), ranked as materialized (
                 select id,key,s,f,score,customer_id,amount,updated_at,
                     row_number() over(order by score desc,key collate "C") as rank
@@ -222,10 +239,12 @@ public class SemanticRepository {
                     encode(sha256(convert_to(coalesce(string_agg(key,',' order by rank),''),'UTF8')),'hex') keys
                 from ranked
             )
-            select totals.*,page.id,page.key,page.rank,page.score,page.s,page.f from totals left join
-                (select * from ranked where rank>:offset and rank<=:offset+25) page on true order by page.rank
+            (select totals.*,page.id,page.key,page.rank,page.score,page.s,page.f
+            """+(inputs==null?"":BoostInputs.EMPTY)+"""
+            from totals left join
+                (select * from ranked where rank>:offset and rank<=:offset+25) page on true order by page.rank)
             """;
-        var hits=named.queryForList(sql,bind);
+        var hits=inputs==null ? named.queryForList(sql,bind) : inputs.read(named,sql,bind);
         var first=hits.getFirst();
         // Полная выдача без отбора уже содержит все счётчики индекса. При
         // неполном покрытии или фильтре отдельно считаем глобальную очередь.

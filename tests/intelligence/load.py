@@ -282,7 +282,7 @@ def plans(uid, vector):
         and exists(select from position_code c where c.position_id=p.id and c.code like '71%')"""
     yield "receipts400", """select delivery_id,outcome from intake_receipt
         join intake using(delivery_id) where run_id=1 order by sequence desc limit 26 offset 9975"""
-    # Схема выборки SemanticRepository.find и BoostQuery.features для двух слов и профиля schemes.
+    # Сравниваем общий запрос с двумя отдельными чтениями для профиля schemes.
     allowed = f"""select p.id,p.amount,p.title,p.planned_year,
         v.plan_year,replace(lower(normalize(p.title,NFC)),'ё','е') folded,
         concat_ws(':',a.law,v.region,p.plan_number,p.version,p.ikz) as key {ELIGIBLE}"""
@@ -296,26 +296,38 @@ def plans(uid, vector):
             and a.title ~ '(?i)теплоснабж|водоснабж|водоотвед|коммунальн')::int as d,
         (a.id in (select c.position_id from position_code c, unnest(string_to_array('71.12',' ')) prefix
                   where c.code=prefix or starts_with(c.code,prefix||'.')))::int as o"""
-    for mode, extra, score in (("M2", "", "round(100*s,6)"),
-                               ("M3", signals, "round(100*(45*s+20*l+15*d+10*o)/90,6)")):
+    hybrid = "round(100*(45*s+20*l+15*d+10*o)/90,6)"
+    for mode, extra, score in (("M2", "", "round(100*s,6)"), ("M3", signals, hybrid), ("M5Shared", signals, hybrid)):
+        shared = mode == "M5Shared"
+        years = "p.planned_year,v.plan_year," if shared else ""
+        source = "(select available.*,raw_s::numeric as s from available) signals" if shared else "available"
+        similarity = " as raw_s,a.planned_year,a.plan_year" if shared else "::numeric as s"
+        empty = ",null::float8,null::numeric,null::numeric,null::numeric,null::numeric,null::int,null::int,null::text[]" if shared else ""
+        matrix = """union all
+            select null,null,null,null,null,null,null,null,a.id,a.key,null,null,null,
+                   a.raw_s,a.l,a.d,a.o,a.amount,a.plan_year,a.planned_year,
+                   array(select code from position_code where position_id=a.id)
+            from available a""" if shared else ""
         title = "p.title,replace(lower(normalize(p.title,NFC)),'ё','е') folded," if extra else ""
         yield mode, f"""with allowed as materialized (
-                select p.id,v.customer_id,p.amount,{title}
+                select p.id,v.customer_id,p.amount,{title}{years}
                        concat_ws(':',a.law,v.region,p.plan_number,p.version,p.ikz) as key {ELIGIBLE}
-            ), available as (
+            ), available as {"materialized" if shared else ""} (
                 select a.id,a.key,a.customer_id,a.amount,w.updated_at,
-                       {semantic}::numeric as s {extra} {join} offset 0
-            ), scored as (select available.*,{score} as score from available),
+                       {semantic}{similarity} {extra} {join} offset 0
+            ), scored as (select *,{score} as score from {source}),
             ranked as materialized (
                 select id,key,s,score,customer_id,amount,updated_at,
                        row_number() over(order by score desc,key collate "C") as rank from scored
             ), totals as (
                 select max(updated_at) last_success_at,count(*) positions,count(distinct customer_id) customers,count(*)-count(amount) missing,
                        coalesce(sum(amount),0.00) total,(select count(*) from allowed) eligible,
+                       (select count(*) from allowed a join search_work w on w.release_id='{uid}'
+                        and w.position_id=a.id and w.state='failed') failed,
                        encode(sha256(convert_to(string_agg(key,',' order by rank),'UTF8')),'hex') keys
                 from ranked
-            ) select totals.*,page.id,page.key,page.rank,page.score,page.s from totals left join
-                (select * from ranked where rank>0 and rank<=25) page on true order by page.rank"""
+            ) (select totals.*,page.id,page.key,page.rank,page.score,page.s{empty} from totals left join
+                (select * from ranked where rank>0 and rank<=25) page on true order by page.rank) {matrix}"""
     yield "M5Inputs", f"""with allowed as ({allowed} offset 0)
         select a.id,a.key,a.amount,a.planned_year,a.plan_year,{semantic} as s,
             array(select code from position_code where position_id=a.id) as codes
