@@ -86,3 +86,12 @@ test('S · прогретый поиск со сводкой и полной п�
   console.log({ first: times[0], warm, p95: warm[18], bytes })
   expect(warm[18]).toBeLessThanOrEqual(2000)
 })
+
+test('Логотип загружается с того же узла при строгой политике безопасности', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  const logo = page.locator('.brand img')
+  await expect(logo).toBeVisible()
+  await expect(logo).toHaveAttribute('src', /^\/assets\/mark-[\w-]+\.svg$/)
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+})

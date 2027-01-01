@@ -2,7 +2,8 @@ import { Drawer, useCompact } from './Drawer'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Icon } from './Icon'
-import mark from '../assets/mark.svg'
+// Отдельный SVG разрешён политикой default-src 'self'. Встроенный data: браузер блокирует.
+import mark from '../assets/mark.svg?no-inline'
 import { useUnread } from '../api/useUnread'
 
 const menu = [
@@ -50,7 +51,7 @@ export function Shell({ children }: { children: ReactNode }) {
         ))}
       </nav>
       <small>
-        Локальное рабочее место
+        {import.meta.env.VITE_DATA_LABEL || 'Локальное рабочее место'}
         <br />
         44-ФЗ · Ростовская область
       </small>
@@ -76,7 +77,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </button>
           )}
           {compact && <img src={mark} width="36" height="36" alt="Планы закупок" />}
-          <span className="intro">Мониторинг планов-графиков</span>
+          <span className="intro">{import.meta.env.VITE_DATA_LABEL || 'Мониторинг планов-графиков'}</span>
           <span className="region">
             <Icon name="pin" /> Ростовская область · 44-ФЗ
           </span>
